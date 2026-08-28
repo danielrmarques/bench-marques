@@ -1,22 +1,21 @@
 #!/usr/bin/env bash
-# Mede se a velocidade de GERACAO cai conforme o contexto cresce.
+# Does GENERATION speed fall off as context grows?
 #
 #   ./decode-vs-ctx.sh [n_predict]
+#   BENCH_URL=http://host:8080 ./decode-vs-ctx.sh
 #
-# Responde se vale testar o backend ROCm: benchmarks de Strix Halo afirmam que
-# The claim: Vulkan degrades above ~4K of context and ROCm does not. We never
-# measured that here -- every health probe uses a short prompt. If decode does
-# not fall off, switching backends would gain nothing and the whole premise of
-# the calibration stands.
+# This decides whether the ROCm backend is worth testing. Strix Halo reports
+# claim Vulkan degrades above ~4K of context while ROCm with Flash Attention
+# stays stable above 8K. We never measured it -- every health probe uses a
+# short prompt. If decode does not fall off, switching backends would gain
+# nothing, and switching would invalidate the entire calibration.
 #
-# EXIGE maquina sadia: rode ./health.sh antes.
+# REQUIRES a healthy machine: run your health check first.
 set -uo pipefail
-cd "$(dirname "$0")" && source ./_config.sh
-IP=$(host_ip)
-curl -sf -m 3 "http://$IP:$PORT/props" >/dev/null 2>&1 || {
-  echo "servidor fora do ar -- rode ./serve.sh" >&2; exit 2; }
-python3 ./_props.py "http://$IP:$PORT" | sed 's/^/  /'
+cd "$(dirname "$0")" && source ./_common.sh
+URL=$(bench_url "${2:-}"); require_server "$URL"
+python3 ./_props.py "$URL" | sed 's/^/  /'
 echo
-echo "AVISO: contextos de 60k levam minutos so de prefill. Total estimado: 10-20 min."
+echo "WARNING: 60k contexts take minutes in prefill alone. Estimate: 10-20 min."
 echo
-exec python3 ./_decode_ctx.py "http://$IP:$PORT" "${1:-200}"
+exec python3 ./_decode_ctx.py "$URL" "${1:-200}"

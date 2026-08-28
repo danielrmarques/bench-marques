@@ -1,80 +1,78 @@
 #!/usr/bin/env python3
-"""Compara: reprocessar o prompt x restaurar a KV salva em disco."""
+"""Re-processing the prompt vs restoring a slot's KV from disk.
+
+Turn 1 of every session is the only cost the prefix cache does not cover: that
+cache lives in slot RAM and dies with the process. If restoring from disk is
+much cheaper, the cost disappears -- the same win LMCache advertises, without
+changing inference stacks.
+
+  _slot_cache.py <base_url> [blocks]
+
+Requires a server started with --slot-save-path.
+"""
 from __future__ import annotations
-import json, sys, time, urllib.request
+import sys
+from _http import BLOCK, completion, post
 
-BLOCO = ("def processar(registro, cliente, tentativas=3):\n"
-         "    for i in range(tentativas):\n"
-         "        try:\n"
-         "            return cliente.enviar(registro, timeout=30)\n"
-         "        except TimeoutError:\n"
-         "            continue\n"
-         "# filler to take up context\n")
+SLOT_FILE = "bench-slot-cache-probe"
 
 
-def post(url: str, corpo: dict | None = None, tmo: int = 2400):
-    dados = json.dumps(corpo or {}).encode()
-    req = urllib.request.Request(url, data=dados,
-                                 headers={"Content-Type": "application/json"})
-    t0 = time.perf_counter()
-    with urllib.request.urlopen(req, timeout=tmo) as r:
-        return json.load(r), time.perf_counter() - t0
+def run(base: str, blocks: int = 90) -> dict:
+    base = base.rstrip("/")
+    prompt = "Context:\n" + BLOCK * blocks + "\nAnswer: ok"
+    out: dict = {"blocks": blocks}
 
+    # 1. cold prefill -- what turn 1 of a fresh session actually costs
+    cold = completion(base, prompt, n_predict=4, cache_prompt=True)
+    out["cold_prompt_tokens"] = cold["prompt_tokens"]
+    out["cold_prefill_s"] = round(cold["prefill_s"], 2)
 
-def main() -> int:
-    base, blocos = sys.argv[1].rstrip("/"), int(sys.argv[2])
-    prompt = "Contexto:\n" + BLOCO * blocos + "\nResponda: ok"
-    ARQ = "teste-slot-cache"
-
-    print("1. prefill FRIO (o custo do turno 1 de cada sessao)", flush=True)
-    d, w = post(base + "/completion",
-                {"prompt": prompt, "n_predict": 4, "temperature": 0,
-                 "cache_prompt": True})
-    t = d.get("timings") or {}
-    n = int(t.get("prompt_n") or 0)
-    frio = float(t.get("prompt_ms") or 0) / 1000
-    print(f"   {n} tokens em {frio:.1f}s  ({n/frio if frio else 0:.0f} tok/s)\n", flush=True)
-
-    print("2. salvando a KV do slot 0 em disco", flush=True)
+    # 2. save that slot's KV
     try:
-        d2, w2 = post(f"{base}/slots/0?action=save", {"filename": ARQ})
-        print(f"   salvo em {w2:.2f}s  ({json.dumps(d2)[:110]})\n", flush=True)
+        _, save_s = post(f"{base}/slots/0?action=save", {"filename": SLOT_FILE})
+        out["save_s"] = round(save_s, 2)
     except Exception as e:
-        print(f"   FALHOU: {type(e).__name__}: {str(e)[:90]}")
-        print("   (o servidor precisa de --slot-save-path)")
-        return 1
+        out["error"] = (f"save failed ({type(e).__name__}); the server needs "
+                        f"--slot-save-path")
+        return out
 
-    print("3. limpando o slot (simula sessao nova / processo reiniciado)", flush=True)
+    # 3. clear it, standing in for a new session or a restarted process
     try:
         post(f"{base}/slots/0?action=erase", {})
     except Exception:
-        post(base + "/completion", {"prompt": "outro assunto totalmente diferente",
-                                    "n_predict": 4, "cache_prompt": True})
-    print("   ok\n", flush=True)
+        completion(base, "an entirely unrelated subject", n_predict=4,
+                   cache_prompt=True)
 
-    print("4. RESTAURANDO a KV do disco", flush=True)
-    d4, w4 = post(f"{base}/slots/0?action=restore", {"filename": ARQ})
-    print(f"   restaurado em {w4:.2f}s\n", flush=True)
+    # 4. restore, then 5. re-issue the same prompt
+    _, restore_s = post(f"{base}/slots/0?action=restore", {"filename": SLOT_FILE})
+    warm = completion(base, prompt, n_predict=4, cache_prompt=True)
+    out["restore_s"] = round(restore_s, 2)
+    out["reprocessed_tokens"] = warm["prompt_tokens"]
+    out["resume_prefill_s"] = round(warm["prefill_s"], 2)
 
-    print("5. mesmo prompt DEPOIS de restaurar", flush=True)
-    d5, w5 = post(base + "/completion",
-                  {"prompt": prompt, "n_predict": 4, "temperature": 0,
-                   "cache_prompt": True})
-    t5 = d5.get("timings") or {}
-    n5 = int(t5.get("prompt_n") or 0)
-    q = float(t5.get("prompt_ms") or 0) / 1000
-    print(f"   reprocessou {n5} tokens em {q:.1f}s\n", flush=True)
+    total = restore_s + warm["prefill_s"]
+    out["restore_total_s"] = round(total, 2)
+    out["speedup"] = round(cold["prefill_s"] / total, 2) if total else None
+    out["worth_it"] = bool(total < cold["prefill_s"] * 0.5)
+    return out
 
-    total = w4 + q
-    print("=" * 56)
-    print(f"  reprocessar do zero : {frio:7.1f}s")
-    print(f"  restaurar + retomar : {total:7.1f}s  (restore {w4:.1f}s + {q:.1f}s)")
-    if total < frio * 0.5:
-        print(f"  -> VALE: {frio/total:.1f}x mais rapido. Persistir KV elimina o custo do turno 1.")
-    elif total < frio:
-        print(f"  -> ganho modesto: {frio/total:.1f}x.")
+
+def main() -> int:
+    r = run(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 90)
+    if "error" in r:
+        print(f"  {r['error']}")
+        return 1
+    print(f"  cold prefill        : {r['cold_prefill_s']:7.1f}s "
+          f"({r['cold_prompt_tokens']} tokens)")
+    print(f"  restore + resume    : {r['restore_total_s']:7.1f}s "
+          f"(restore {r['restore_s']}s + {r['resume_prefill_s']}s)")
+    if r["worth_it"]:
+        print(f"  -> WORTH IT: {r['speedup']}x faster. Persisting KV removes the "
+              f"turn-1 cost.")
+    elif r["speedup"] and r["speedup"] > 1:
+        print(f"  -> modest: {r['speedup']}x.")
     else:
-        print("  -> NAO vale: restaurar custa o mesmo ou mais que reprocessar.")
+        print("  -> NOT worth it: restoring costs as much as re-processing.")
     return 0
 
 

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Restaurar KV do disco bate reprocessar o prompt?
+# Does restoring KV from disk beat re-processing the prompt?
 #
-#   ./slot-cache.sh [blocos]
+#   ./slot-cache.sh [blocks]
+#   BENCH_URL=http://host:8080 ./slot-cache.sh
 #
-# O turno 1 de cada sessao custa 60-220s de prefill, e e o unico custo que o
-# the prefix cache does NOT cover (it lives in slot RAM and dies with the process).
-# llama.cpp can save/restore a slot's KV to a file. If restoring is
-# muito mais barato que reprocessar, esse custo desaparece -- e e exatamente o
-# what LMCache promises, without changing stacks.
+# Turn 1 of every session costs 60-220 s of prefill, and it is the only cost the
+# prefix cache does NOT cover: that cache lives in slot RAM and dies with the
+# process. llama.cpp can save/restore a slot's KV to a file. If restoring is
+# much cheaper than re-processing, the cost disappears -- which is exactly what
+# LMCache promises, without changing stacks.
 #
-# REQUIRES a healthy machine (./health.sh) and a server with --slot-save-path.
+# REQUIRES a healthy machine and a server started with --slot-save-path.
 set -uo pipefail
-cd "$(dirname "$0")" && source ./_config.sh
-IP=$(host_ip); BL="${1:-90}"
-curl -sf -m 3 "http://$IP:$PORT/props" >/dev/null 2>&1 || { echo "servidor fora do ar" >&2; exit 2; }
-exec python3 ./_slot_cache.py "http://$IP:$PORT" "$BL"
+cd "$(dirname "$0")" && source ./_common.sh
+URL=$(bench_url "${2:-}"); require_server "$URL"
+exec python3 ./_slot_cache.py "$URL" "${1:-90}"

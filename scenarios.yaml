@@ -1,0 +1,135 @@
+# ============================================================================
+# The complete scenario catalogue.
+#
+# A scenario is a question with a defined method and a defined artifact. If a
+# scenario cannot say what would change your mind, it does not belong here.
+#
+# Order matters: speed scenarios run before capability ones, because a machine
+# that fails its health probe invalidates everything that follows.
+# ============================================================================
+
+meta:
+  version: 1
+  # Nothing in this file may be run in parallel with anything else in it.
+  # A parallel sweep once restarted the server mid-run and destroyed a 60k
+  # data point that had cost 20 minutes.
+  serial_only: true
+
+preconditions:
+  - id: ac_power
+    why: on battery the machine suspends after 3 min idle, and Modern Standby
+         costs up to 4x that only a reboot restores
+  - id: recent_reboot
+    why: 8 standby cycles measured 8.2 tok/s against 21.6 after boot
+  - id: exclusive_machine
+    why: other clients compete for the same slots and the same bandwidth
+  - id: health_probe_above_floor
+    why: the final gate; below the floor, stop and reboot
+
+scenarios:
+
+  # --- speed --------------------------------------------------------------
+  - id: decode_base
+    group: speed
+    question: How fast does this model generate, with nothing else going on?
+    method: 3 probes of 200 tokens, cache_prompt=false, median reported
+    module: _probe.py
+    minutes: 2
+    artifact: decode_tok_s
+
+  - id: prefill_vs_ctx
+    group: speed
+    question: How fast does it ingest, and does ingestion degrade or merely saturate?
+    method: unique prompts at ~1k / ~8k / ~18k so no cache is inherited
+    module: _prefill_ctx.py
+    minutes: 5
+    artifact: prefill curve, peak, degrades_after_peak
+    note: prefill is compute-bound and decode is bandwidth-bound; a model can
+          win one and lose the other, which is exactly what Flash-Next does
+
+  - id: decode_vs_ctx
+    group: speed
+    question: Does generation slow down as the context fills?
+    method: decode at ~0.2k / ~2k / ~10k / ~30k / ~60k, reading
+            predicted_per_second so prefill never contaminates it
+    module: _decode_ctx.py
+    minutes: 20
+    artifact: drop curve, max_drop_pct
+    decides: whether the ROCm backend is worth testing at all (<15% drop = no)
+    status: measured on Flash-Next (52% at 30k); THE CONTROL ON THE DENSE MODEL
+            IS STILL MISSING, so the drop cannot yet be attributed to the model
+            rather than to the Vulkan backend
+
+  - id: footprint
+    group: speed
+    question: What does it cost to hold and to load?
+    method: resident memory after load, and wall-clock load time
+    minutes: 2
+    artifact: memory_gb, load_s
+    note: requires launching the server, so it is recorded by the operator
+          rather than probed over HTTP
+
+  - id: flag_sweep
+    group: speed
+    question: Does any single flag beat our baseline?
+    method: baseline plus ONE variable at a time, a separate log per variant,
+            re-probing health between variants
+    minutes: 25
+    artifact: table of variant vs decode vs memory
+    note: one variant per log file. Reusing a single log once overwrote the
+          error message of the only variant that failed.
+
+  - id: kv_persistence
+    group: speed
+    question: Does restoring KV from disk beat re-processing the prompt?
+    method: cold prefill, save slot, erase, restore, re-issue
+    module: _slot_cache.py
+    minutes: 15
+    requires: server started with --slot-save-path
+    artifact: speedup, worth_it
+    note: this is the win LMCache advertises, without changing stacks
+
+  # --- capability ---------------------------------------------------------
+  - id: capability
+    group: capability
+    question: Which of these models can actually do the work?
+    method: all models, same tasks, same build, same session. Never compared
+            against a historical number.
+    module: _capability.py
+    minutes: 90
+    artifact: per-task score and the full raw answers
+    tasks:
+      - id: "01"
+        name: bugfix-diff
+        scoring: anchors
+        concept: a mark-after-apply reordering opens a duplication window
+      - id: "02"
+        name: bugfix-executable
+        scoring: executable
+        concept: discounts must take the largest rule, not stack them
+        note: the only scenario with no judgment at all -- the code runs
+      - id: "03"
+        name: agentic-plan
+        scoring: none
+        concept: a multi-file plan cannot be checked by term presence;
+                 kept for blind human review
+      - id: "04"
+        name: agentic-triage
+        scoring: anchors
+        concept: high p99 with normal p50 is a tail, not a capacity problem
+      - id: "05"
+        name: product-tradeoff
+        scoring: anchors
+        concept: attack the 68% that is customer wait; reject what is
+                 outside your control
+
+recording:
+  path: results/<date>/<model_id>/
+  must_include:
+    - exact GGUF filename and quantization
+    - llama.cpp build and backend
+    - the full server command line
+    - machine state BEFORE and AFTER each model
+    - prefill and decode reported separately, each with its context size
+  why: a number without this is not comparable, which is the problem this
+       repository exists to fix
