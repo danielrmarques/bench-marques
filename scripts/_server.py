@@ -74,8 +74,13 @@ def start(url: str, serve_cmd: str, flags: str, log: Path, expect: str = "",
             return {"load_s": load_s, "loaded_model": loaded,
                     "build_info": p.get("build_info"),
                     "total_slots": p.get("total_slots")}
-        if proc.poll() is not None and not server_up(url, 2):
-            raise RuntimeError(f"the server died while loading; see {log}")
+        rc = proc.poll()
+        if rc is not None and rc != 0 and not server_up(url, 2):
+            raise RuntimeError(
+                f"the launcher exited {rc} and nothing is answering; see {log}")
+        # A launcher that exits 0 has merely detached the server (Start-Process
+        # on Windows does exactly this). Treating that as death would fail every
+        # variant while the model was still loading, which can take a minute.
         time.sleep(3)
     raise RuntimeError(f"not ready after {ready_timeout}s; see {log}")
 

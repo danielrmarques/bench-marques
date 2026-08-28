@@ -12,7 +12,7 @@
 model_match: Qwen3.8-Flash-Next-UD-IQ4_XS
 
 common: >-
-  --parallel 2 -c 131072 -ngl 99
+  --host 0.0.0.0 --parallel 2 -c 131072 -ngl 99
   --cache-type-k q8_0 --cache-type-v q8_0
   --slot-prompt-similarity 0.6 --cache-ram 0 --reasoning off
 
