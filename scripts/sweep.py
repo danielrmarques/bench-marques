@@ -118,6 +118,20 @@ def main() -> int:
         if baseline is None and med:
             baseline = med
             rec["is_baseline"] = True
+            # The baseline is the gate. If IT is below the floor the machine is
+            # degraded, and every variant measured after it would be compared
+            # against a bad reference -- worse than no measurement, because the
+            # ratios would still look plausible.
+            if a.floor and med < a.floor:
+                rec["aborted"] = f"baseline {med} below floor {a.floor}"
+                run["results"].append(rec)
+                run["aborted"] = rec["aborted"]
+                (out / "sweep.json").write_text(
+                    json.dumps(run, indent=2, ensure_ascii=False), encoding="utf-8")
+                _server.stop(a.url, a.stop_cmd)
+                print(f"\nABORTED: {rec['aborted']}. Reboot and retry.",
+                      file=sys.stderr)
+                return 1
         if baseline and med:
             rec["vs_baseline"] = round(med / baseline, 3)
 
@@ -147,9 +161,19 @@ def main() -> int:
             print(f"  {r['id']:<28s} {r['decode_tok_s']:>6} tok/s"
                   f"  {r.get('vs_baseline', '')}")
     if run.get("winner"):
-        print(f"\n  best: {run['winner']} at {run['winner_gain']}x"
-              + ("" if run.get("conclusive")
-                 else "  -- INSIDE NOISE, not a win"))
+        # When the baseline itself wins, "inside noise" reads as though nothing
+        # was settled. The opposite is true: the current configuration was
+        # challenged and held.
+        if run["results"] and run["winner"] == next(
+                (r["id"] for r in run["results"] if r.get("is_baseline")), None):
+            run["verdict"] = "baseline held; nothing beat it"
+            print(f"\n  {run['verdict']}: {run['winner']} at "
+                  f"{max(r['decode_tok_s'] for r in ok)} tok/s")
+        else:
+            run["verdict"] = ("winner" if run.get("conclusive")
+                              else "inside noise, not a win")
+            print(f"\n  best: {run['winner']} at {run['winner_gain']}x"
+                  + ("" if run.get("conclusive") else "  -- INSIDE NOISE, not a win"))
     print(f"\nwritten: {out / 'sweep.json'}")
     return 0
 

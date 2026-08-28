@@ -53,10 +53,19 @@ def start(url: str, serve_cmd: str, flags: str, log: Path, expect: str = "",
           ready_timeout: int = 900) -> dict:
     """Launch, wait for readiness, and verify identity. Returns load timing."""
     log.parent.mkdir(parents=True, exist_ok=True)
-    cmd = serve_cmd.replace("{flags}", flags)
+    # {log} lets the launcher redirect the SERVER's own output somewhere this
+    # variant owns. Without it the per-variant log holds only this header, and
+    # the reason a variant refused to start lives in a file nobody correlates.
+    #
+    # It must be a SIBLING file, not this one: the launcher opens it with its
+    # own truncating redirect, which would erase the header written below and
+    # leave two writers fighting over one handle.
+    server_log = log.with_suffix(".server.log")
+    cmd = serve_cmd.replace("{flags}", flags).replace("{log}", str(server_log))
     t0 = time.perf_counter()
     with log.open("w", encoding="utf-8") as fh:
-        fh.write(f"# command: {cmd}\n# flags: {flags}\n\n")
+        fh.write(f"# flags: {flags}\n# command: {cmd}\n"
+                 f"# server output: {server_log.name}\n\n")
         fh.flush()
         proc = subprocess.Popen(cmd, shell=True, stdout=fh, stderr=subprocess.STDOUT)
 
@@ -72,17 +81,19 @@ def start(url: str, serve_cmd: str, flags: str, log: Path, expect: str = "",
                     f"probably still up -- the measurement would be of the wrong "
                     f"model.")
             return {"load_s": load_s, "loaded_model": loaded,
+                    "server_log": server_log.name,
                     "build_info": p.get("build_info"),
                     "total_slots": p.get("total_slots")}
         rc = proc.poll()
         if rc is not None and rc != 0 and not server_up(url, 2):
             raise RuntimeError(
-                f"the launcher exited {rc} and nothing is answering; see {log}")
+                f"the launcher exited {rc} and nothing is answering; "
+                f"see {server_log}")
         # A launcher that exits 0 has merely detached the server (Start-Process
         # on Windows does exactly this). Treating that as death would fail every
         # variant while the model was still loading, which can take a minute.
         time.sleep(3)
-    raise RuntimeError(f"not ready after {ready_timeout}s; see {log}")
+    raise RuntimeError(f"not ready after {ready_timeout}s; see {server_log}")
 
 
 def memory_gb(mem_cmd: str) -> float | None:
