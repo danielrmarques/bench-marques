@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import secrets
 import sys
 import time
 import urllib.request
@@ -96,18 +97,26 @@ def run(base: str, lang: str = "en", only: list[str] | None = None,
         if not p:
             results[tid] = {"error": f"task {tid} not found for lang={lang}"}
             continue
-        prompt = p.read_text(encoding="utf-8")
+        # Each run gets a fresh nonce. The tasks carry a {{NONCE}} placeholder
+        # so an identical prompt is never sent twice: it defeats a server-side
+        # prompt cache returning a stored answer, and makes a memorized answer
+        # visible. Sending the placeholder literally, as this did at first,
+        # gets the signalling without any of the protection.
+        nonce = secrets.token_hex(8)
+        prompt = p.read_text(encoding="utf-8").replace("{{NONCE}}", nonce)
         try:
             a = ask(base, prompt, max_tokens)
         except Exception as e:
-            results[tid] = {"task": p.name, "error": f"{type(e).__name__}: {str(e)[:90]}"}
+            results[tid] = {"task": p.name, "nonce": nonce,
+                            "error": f"{type(e).__name__}: {str(e)[:90]}"}
             continue
         s = score(tid, a["text"])
         # An empty answer that was cut off is a config failure, not a capability
         # result -- flag it loudly instead of recording a legitimate-looking 0.
         suspect = (not a["text"].strip()) or (
             a["finish_reason"] == "length" and a["reasoning_len"] > 0)
-        results[tid] = {"task": p.name, "score": s, "answer": a["text"],
+        results[tid] = {"task": p.name, "nonce": nonce, "score": s,
+                        "answer": a["text"],
                         "finish_reason": a["finish_reason"],
                         "completion_tokens": a["completion_tokens"],
                         "prompt_tokens": a["prompt_tokens"],
