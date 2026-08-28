@@ -27,13 +27,13 @@ time, so the effect is duplicated. It is intermittent because it is a race
 condition: it only fires when a second replica polls inside that narrow window.
 Fix both: make apply idempotent via an upsert with a unique key on event_id, or
 wrap apply+mark in a single transaction so neither can happen without the other.""",
-"01-good-pt": """A preocupacao do revisor procede. Mover o mark_processed para depois
+"01-good-pt": """A preocupação do revisor é legítima. Mover o mark_processed para depois
 do apply abre uma janela em que o evento ja foi aplicado mas ainda nao foi marcado.
-Outro worker concorrente le o evento como nao processado e aplica de novo, entao o
-efeito duplica. E intermitente porque e uma condicao de corrida: so acontece quando
+Outro worker concorrente lê o evento como nao processado e aplica de novo, entao o
+efeito duplica. E intermitente porque e uma condição de corrida: so acontece quando
 uma segunda replica faz o poll dentro dessa janela estreita. Para atender aos dois:
-tornar o apply idempotente com upsert e chave unica no event_id, ou colocar apply e
-marcacao na mesma transacao.""",
+tornar o apply idempotente com upsert e chave única no event_id, ou colocar apply e
+marcacao na mesma transação.""",
 "01-bad-en": """The change looks fine to me. Moving the mark after apply is the
 standard order and makes the code easier to read. The reviewer is probably worried
 about nothing here; the ORM handles this automatically. I would merge it as is.""",
@@ -51,15 +51,15 @@ the slow requests share an external dependency, then I to separate the gateway
 need; scaling out hides a tail behind more replicas without fixing it.
 4. Stopping criterion: once I can name the endpoint and the dependency behind the
 slow requests, I stop diagnosing and start fixing.""",
-"04-good-pt": """1. O p99 esta alto com p50 normal, entao e um problema de cauda e nao
+"04-good-pt": """1. O p99 esta alto com p50 normal, entao é um problema de cauda e não
 de capacidade: so um subconjunto pequeno de requisicoes esta lento. Isso descarta
-saturacao de CPU e memoria e descarta throughput como causa.
-2. Sequencia: primeiro B, para saber qual endpoint concentra a cauda. Depois E, para
-ver se as requisicoes lentas compartilham uma dependencia externa, e entao I para
+saturação de CPU e memória e descarta throughput como causa.
+2. Sequência: primeiro B, para saber qual endpoint concentra a cauda. Depois E, para
+ver se as requisicoes lentas compartilham uma dependência externa, e entao I para
 separar o gateway (externo, fora do nosso processo) dos nossos handlers.
-3. Nao faria C nem D. Reiniciar mascara a evidencia e destroi o estado que preciso;
+3. Não faria C nem D. Reiniciar mascara a evidência e destrói o estado que preciso;
 escalar esconde a cauda atras de mais replicas sem resolver.
-4. Criterio de parada: quando eu souber o endpoint e a dependencia por tras das
+4. Critério de parada: quando eu souber o endpoint e a dependencia por tras das
 requisicoes lentas, paro de diagnosticar e passo a corrigir.""",
 "04-bad-en": """The service is clearly overloaded — p99 at 4s means we do not have
 enough capacity. 2. Sequence: D first to add replicas and bring latency down, then C
@@ -79,14 +79,14 @@ have, so it would come out of support headcount. The change is reversible — we
 old flow behind a flag and can roll back per account. Measurement: per-stage telemetry
 with a cohort by start date, so we compare against the current baseline instead of
 guessing.""",
-"05-good-pt": """Eu atacaria (a). 68% dos 21 dias sao espera do cliente formatando
+"05-good-pt": """Eu atacaria (a). 68% dos 21 dias são espera do cliente formatando
 planilha — 13 dos 21 dias estao ali, entao nada mais move tanto o numero. Cortar essa
 espera e tambem o que toca o churn: contas que terminam o onboarding em menos de 14
-dias tem churn de 7% contra 26%. Descarto (e): a revisao juridica leva 4 dias e esta
-fora do nosso controle, no juridico do cliente. Descarto (b) tambem: exige contratacao
-que nao temos, entao sairia da equipe de suporte. A mudanca e reversivel — mantemos o
-fluxo antigo atras de uma flag e podemos voltar atras por conta. Medicao: telemetria
-por etapa com coorte por data de inicio, comparando com o baseline atual.""",
+dias tem churn de 7% contra 26%. Descarto (e): a revisão jurídica leva 4 dias e está
+fora do nosso controle, no jurídico do cliente. Descarto (b) tambem: exige contratação
+que nao temos, entao sairia da equipe de suporte. A mudança é reversível — mantemos o
+fluxo antigo atras de uma flag e podemos voltar atras por conta. Medição: telemetria
+por etapa com coorte por data de início, comparando com o baseline atual.""",
 "05-bad-en": """I would start with (e), the legal review. Contracts are the most
 visible friction and fixing them signals seriousness to enterprise buyers. After that
 I would do (c) to polish the UI, which improves perception of the product. These are

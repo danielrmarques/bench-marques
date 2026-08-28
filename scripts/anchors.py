@@ -20,16 +20,32 @@ two lines was ever detected.
 """
 from __future__ import annotations
 import re
+import unicodedata
 
 FLAGS = re.IGNORECASE | re.DOTALL      # DOTALL is mandatory: models wrap lines
                                        # in the middle of a concept
 
 
+def _fold(t: str) -> str:
+    """Strip accents before matching.
+
+    Real Portuguese output is accented; the first pt-BR test fixtures here were
+    not. So `legitim` validated cleanly against "legitima" and then failed
+    silently against the "legítima" a model actually writes -- understating
+    every pt-BR score. Folding once at the entry point is safer than trying to
+    spell every accented variant into every pattern.
+    """
+    return "".join(c for c in unicodedata.normalize("NFKD", t)
+                   if not unicodedata.combining(c))
+
+
 def _all(t: str, *p: str) -> bool:
+    t = _fold(t)
     return all(re.search(x, t, FLAGS) for x in p)
 
 
 def _any(t: str, *p: str) -> bool:
+    t = _fold(t)
     return any(re.search(x, t, FLAGS) for x in p)
 
 
@@ -66,6 +82,7 @@ def anchors_01(t: str) -> dict:
 
 
 def _first_letter(t: str) -> str | None:
+    t = _fold(t)
     m = re.search(r"(2\.|sequence|sequ[êe]ncia)(.{0,1200})", t, FLAGS)
     chunk = m.group(2) if m else t
     m2 = re.search(r"(?<![A-Za-z])([A-I])(?![A-Za-z])", chunk)

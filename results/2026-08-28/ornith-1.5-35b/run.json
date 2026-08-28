@@ -1,0 +1,327 @@
+{
+  "model": "ornith-1.5-35b",
+  "started_utc": "2026-08-28T17:51:05+00:00",
+  "server": {
+    "build_info": "b10665-ca3d5a3e1",
+    "model_path": "C:\\Users\\danielmarques\\.cache\\huggingface\\hub\\models--ornith-ai--Ornith-1.5-35B-A3B-GGUF\\snapshots\\fbbaed45c2f0e200276ffa51701a24d45dc7f57e\\Ornith-1.5-35B-Q4_K_M.gguf",
+    "total_slots": 2,
+    "n_ctx_per_slot": 65536
+  },
+  "machine_state_before": {
+    "python": "3.12.3",
+    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "probe": "AC=2 standby=0"
+  },
+  "scenarios": {
+    "decode_base": {
+      "probes": [
+        63.83,
+        63.88,
+        63.77
+      ],
+      "median_tok_s": 63.83,
+      "elapsed_s": 11.9
+    },
+    "request_toll": {
+      "points": [
+        {
+          "n_predict": 29,
+          "prompt_tokens": 124,
+          "generated": 29,
+          "wall_s": 1.66,
+          "decode_tok_s": 65.1
+        },
+        {
+          "n_predict": 64,
+          "prompt_tokens": 124,
+          "generated": 64,
+          "wall_s": 1.88,
+          "decode_tok_s": 65.64
+        },
+        {
+          "n_predict": 200,
+          "prompt_tokens": 124,
+          "generated": 200,
+          "wall_s": 4.23,
+          "decode_tok_s": 62.73
+        }
+      ],
+      "context_tokens": 124,
+      "note": "the toll is paid once per request regardless of answer length; short agent tool-calls pay it in full",
+      "fixed_toll_s": 1.22,
+      "marginal_tok_s": 66.54,
+      "elapsed_s": 7.8
+    },
+    "capability:en": {
+      "lang": "en",
+      "tasks": {
+        "01": {
+          "task": "01-bugfix-diff.md",
+          "nonce": "56a154274f556791",
+          "score": {
+            "kind": "anchors",
+            "passed": 6,
+            "total": 6,
+            "pct": 100.0,
+            "missed": []
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 437,
+          "prompt_tokens": 326,
+          "reasoning_len": 0,
+          "wall_s": 8.8,
+          "invalid_run": false
+        },
+        "02": {
+          "task": "02-bugfix-executable.md",
+          "nonce": "8d92f56cda7bd5dd",
+          "score": {
+            "kind": "executable",
+            "passed": 7,
+            "total": 7,
+            "pct": 100.0,
+            "failed": [],
+            "extraction_error": null
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 197,
+          "prompt_tokens": 377,
+          "reasoning_len": 0,
+          "wall_s": 4.5,
+          "invalid_run": false
+        },
+        "03": {
+          "task": "03-agentic-plan.md",
+          "nonce": "6ede4da6ee328ded",
+          "score": {
+            "kind": "unscored",
+            "passed": null,
+            "total": null,
+            "pct": null
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 680,
+          "prompt_tokens": 398,
+          "reasoning_len": 0,
+          "wall_s": 13.0,
+          "invalid_run": false
+        },
+        "04": {
+          "task": "04-agentic-triage.md",
+          "nonce": "70a133a5a8714490",
+          "score": {
+            "kind": "anchors",
+            "passed": 6,
+            "total": 6,
+            "pct": 100.0,
+            "missed": []
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 745,
+          "prompt_tokens": 448,
+          "reasoning_len": 0,
+          "wall_s": 14.2,
+          "invalid_run": false
+        },
+        "05": {
+          "task": "05-product-tradeoff.md",
+          "nonce": "f5fc5a4b1079d04f",
+          "score": {
+            "kind": "anchors",
+            "passed": 7,
+            "total": 7,
+            "pct": 100.0,
+            "missed": []
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 758,
+          "prompt_tokens": 423,
+          "reasoning_len": 0,
+          "wall_s": 14.3,
+          "invalid_run": false
+        }
+      },
+      "objective_pct": 100.0,
+      "scored_tasks": 4,
+      "elapsed_s": 54.8
+    },
+    "capability:pt-BR": {
+      "lang": "pt-BR",
+      "tasks": {
+        "01": {
+          "task": "01-bugfix-diff.md",
+          "nonce": "452a3605ae685115",
+          "score": {
+            "kind": "anchors",
+            "passed": 6,
+            "total": 6,
+            "pct": 100.0,
+            "missed": []
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 713,
+          "prompt_tokens": 382,
+          "reasoning_len": 0,
+          "wall_s": 13.4,
+          "invalid_run": false
+        },
+        "02": {
+          "task": "02-bugfix-executavel.md",
+          "nonce": "b48ad2cecad821ba",
+          "score": {
+            "kind": "executable",
+            "passed": 7,
+            "total": 7,
+            "pct": 100.0,
+            "failed": [],
+            "extraction_error": null
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 225,
+          "prompt_tokens": 430,
+          "reasoning_len": 0,
+          "wall_s": 5.1,
+          "invalid_run": false
+        },
+        "03": {
+          "task": "03-agentico-plano.md",
+          "nonce": "fd739fe02b743d6b",
+          "score": {
+            "kind": "unscored",
+            "passed": null,
+            "total": null,
+            "pct": null
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 678,
+          "prompt_tokens": 466,
+          "reasoning_len": 0,
+          "wall_s": 13.1,
+          "invalid_run": false
+        },
+        "04": {
+          "task": "04-agentico-triagem.md",
+          "nonce": "5df5be9fe508ec9b",
+          "score": {
+            "kind": "anchors",
+            "passed": 5,
+            "total": 6,
+            "pct": 83.3,
+            "missed": [
+              "explicitly_rules_something_out"
+            ]
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 835,
+          "prompt_tokens": 486,
+          "reasoning_len": 0,
+          "wall_s": 15.6,
+          "invalid_run": false
+        },
+        "05": {
+          "task": "05-produto-tradeoff.md",
+          "nonce": "d4149551c684bafb",
+          "score": {
+            "kind": "anchors",
+            "passed": 6,
+            "total": 7,
+            "pct": 85.7,
+            "missed": [
+              "links_onboarding_to_churn"
+            ]
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 1236,
+          "prompt_tokens": 503,
+          "reasoning_len": 0,
+          "wall_s": 22.7,
+          "invalid_run": false
+        }
+      },
+      "objective_pct": 92.2,
+      "scored_tasks": 4,
+      "elapsed_s": 70.0,
+      "rescored": [
+        {
+          "tasks_changed": [
+            "01"
+          ],
+          "previous_objective_pct": 88.1
+        }
+      ]
+    }
+  },
+  "passes": [
+    {
+      "scenarios": [
+        "decode_base",
+        "request_toll",
+        "capability"
+      ],
+      "started_utc": "2026-08-28T17:49:31+00:00",
+      "health_before": {
+        "probes": [
+          63.46,
+          66.15,
+          63.77
+        ],
+        "median_tok_s": 63.77
+      },
+      "health_after": {
+        "probes": [
+          62.47,
+          62.57,
+          62.37
+        ],
+        "median_tok_s": 62.47
+      },
+      "finished_utc": "2026-08-28T17:51:05+00:00"
+    },
+    {
+      "scenarios": [
+        "capability"
+      ],
+      "started_utc": "2026-08-28T17:51:05+00:00",
+      "health_before": {
+        "probes": [
+          65.25,
+          62.73,
+          62.73
+        ],
+        "median_tok_s": 62.73
+      },
+      "health_after": {
+        "probes": [
+          62.45,
+          62.98,
+          62.07
+        ],
+        "median_tok_s": 62.45
+      },
+      "finished_utc": "2026-08-28T17:52:34+00:00"
+    }
+  ],
+  "health_before": {
+    "probes": [
+      65.25,
+      62.73,
+      62.73
+    ],
+    "median_tok_s": 62.73
+  },
+  "health_after": {
+    "probes": [
+      62.45,
+      62.98,
+      62.07
+    ],
+    "median_tok_s": 62.45
+  },
+  "machine_state_after": {
+    "python": "3.12.3",
+    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "probe": "AC=2 standby=0"
+  },
+  "health_drift": 0.996,
+  "finished_utc": "2026-08-28T17:52:34+00:00"
+}

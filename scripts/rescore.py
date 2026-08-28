@@ -34,49 +34,57 @@ def main() -> int:
         print(f"no run.json in {d}", file=sys.stderr)
         return 2
     run = json.loads(run_file.read_text(encoding="utf-8"))
-    cap = (run.get("scenarios") or {}).get("capability")
-    if not cap:
+    caps = {k: v for k, v in (run.get("scenarios") or {}).items()
+            if k == "capability" or k.startswith("capability:")}
+    if not caps:
         print("this run has no capability scenario", file=sys.stderr)
         return 2
 
-    changed, scored = [], []
-    for tid, r in sorted(cap.get("tasks", {}).items()):
-        raw = sorted((d / "raw").glob(f"capability-*-{tid}.txt"))
-        if not raw:
-            print(f"  {tid}  no raw answer on disk; cannot re-score")
-            continue
-        text = raw[0].read_text(encoding="utf-8")
-        old = r.get("score") or {}
-        new = score(tid, text)
-        if new["pct"] is not None and not r.get("invalid_run"):
-            scored.append(new["pct"])
-        mark = ""
-        if old.get("passed") != new.get("passed"):
-            mark = f"   <-- was {old.get('passed')}/{old.get('total')}"
-            changed.append(tid)
-        missed = new.get("missed") or new.get("failed") or []
-        print(f"  {tid}  {new['kind']:>10s}  "
-              f"{str(new['passed']) + '/' + str(new['total']):>7s}{mark}"
-              + (f"   still missing: {', '.join(missed)}" if missed else ""))
-        r["score"] = new
+    changed_any = []
+    for cap_key, cap in sorted(caps.items()):
+        lang = cap.get("lang", "en")
+        print(f"  [{cap_key}]")
+        scored, changed = [], []
+        for tid, r in sorted(cap.get("tasks", {}).items()):
+            raw = sorted((d / "raw").glob(f"capability-{lang}-{tid}.txt"))
+            if not raw:
+                print(f"    {tid}  no raw answer on disk; cannot re-score")
+                continue
+            new = score(tid, raw[0].read_text(encoding="utf-8"))
+            old = r.get("score") or {}
+            if new["pct"] is not None and not r.get("invalid_run"):
+                scored.append(new["pct"])
+            mark = ""
+            if old.get("passed") != new.get("passed"):
+                mark = f"   <-- was {old.get('passed')}/{old.get('total')}"
+                changed.append(tid)
+            missed = new.get("missed") or new.get("failed") or []
+            print(f"    {tid}  {new['kind']:>10s}  "
+                  f"{str(new['passed']) + '/' + str(new['total']):>7s}{mark}"
+                  + (f"   still missing: {', '.join(missed)}" if missed else ""))
+            r["score"] = new
 
-    before = cap.get("objective_pct")
-    after = round(sum(scored) / len(scored), 1) if scored else None
-    cap["objective_pct"] = after
-    print(f"\n  objective capability: {before}% -> {after}%")
+        before = cap.get("objective_pct")
+        after = round(sum(scored) / len(scored), 1) if scored else None
+        cap["objective_pct"] = after
+        print(f"    objective: {before}% -> {after}%")
+        if changed:
+            changed_any += [f"{cap_key}/{t}" for t in changed]
+            # Record that these numbers came from a scorer later than the run,
+            # so nobody reads them as what the harness reported on the day.
+            cap.setdefault("rescored", []).append(
+                {"tasks_changed": changed, "previous_objective_pct": before})
 
-    if not changed:
-        print("  nothing changed")
+    if not changed_any:
+        print("\n  nothing changed")
         return 0
     if a.write:
-        # Record that the numbers were produced by a later scorer than the run,
-        # so nobody reads them as what the harness reported on the day.
-        cap.setdefault("rescored", []).append(
-            {"tasks_changed": changed, "previous_objective_pct": before})
         run_file.write_text(json.dumps(run, indent=2, ensure_ascii=False),
                             encoding="utf-8")
+        print(f"\n  changed: {', '.join(changed_any)}")
         print(f"  written: {run_file}")
     else:
+        print(f"\n  would change: {', '.join(changed_any)}")
         print("  (dry run; pass --write to update run.json)")
     return 0
 

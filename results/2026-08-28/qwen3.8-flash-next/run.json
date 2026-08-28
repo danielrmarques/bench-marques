@@ -1,6 +1,6 @@
 {
   "model": "qwen3.8-flash-next",
-  "started_utc": "2026-08-28T15:20:03+00:00",
+  "started_utc": "2026-08-28T17:41:45+00:00",
   "server": {
     "build_info": "b10665-ca3d5a3e1",
     "model_path": "C:\\Users\\danielmarques\\models\\qwen3.8-flash-next\\Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00003.gguf",
@@ -9,7 +9,8 @@
   },
   "machine_state_before": {
     "python": "3.12.3",
-    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39"
+    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "probe": "AC=2 standby=0"
   },
   "scenarios": {
     "decode_base": {
@@ -20,99 +21,6 @@
       ],
       "median_tok_s": 20.02,
       "elapsed_s": 35.1
-    },
-    "capability": {
-      "lang": "en",
-      "tasks": {
-        "01": {
-          "task": "01-bugfix-diff.md",
-          "nonce": "d26914577595f03c",
-          "score": {
-            "kind": "anchors",
-            "passed": 6,
-            "total": 6,
-            "pct": 100.0,
-            "missed": []
-          },
-          "finish_reason": "stop",
-          "completion_tokens": 207,
-          "prompt_tokens": 325,
-          "reasoning_len": 0,
-          "wall_s": 13.0,
-          "invalid_run": false
-        },
-        "02": {
-          "task": "02-bugfix-executable.md",
-          "nonce": "a86301e610829118",
-          "score": {
-            "kind": "executable",
-            "passed": 7,
-            "total": 7,
-            "pct": 100.0,
-            "failed": [],
-            "extraction_error": null
-          },
-          "finish_reason": "stop",
-          "completion_tokens": 191,
-          "prompt_tokens": 379,
-          "reasoning_len": 0,
-          "wall_s": 12.4,
-          "invalid_run": false
-        },
-        "03": {
-          "task": "03-agentic-plan.md",
-          "nonce": "55f990f2cea5119f",
-          "score": {
-            "kind": "unscored",
-            "passed": null,
-            "total": null,
-            "pct": null
-          },
-          "finish_reason": "stop",
-          "completion_tokens": 547,
-          "prompt_tokens": 402,
-          "reasoning_len": 0,
-          "wall_s": 32.7,
-          "invalid_run": false
-        },
-        "04": {
-          "task": "04-agentic-triage.md",
-          "nonce": "04173c8dc3d01104",
-          "score": {
-            "kind": "anchors",
-            "passed": 6,
-            "total": 6,
-            "pct": 100.0,
-            "missed": []
-          },
-          "finish_reason": "stop",
-          "completion_tokens": 481,
-          "prompt_tokens": 447,
-          "reasoning_len": 0,
-          "wall_s": 29.4,
-          "invalid_run": false
-        },
-        "05": {
-          "task": "05-product-tradeoff.md",
-          "nonce": "13e770a046bf6911",
-          "score": {
-            "kind": "anchors",
-            "passed": 7,
-            "total": 7,
-            "pct": 100.0,
-            "missed": []
-          },
-          "finish_reason": "stop",
-          "completion_tokens": 750,
-          "prompt_tokens": 424,
-          "reasoning_len": 0,
-          "wall_s": 46.4,
-          "invalid_run": false
-        }
-      },
-      "objective_pct": 100.0,
-      "scored_tasks": 4,
-      "elapsed_s": 134.0
     },
     "prefill_vs_ctx": {
       "points": [
@@ -249,6 +157,202 @@
       "reuse_observed": false,
       "verdict": "restore reports success and is fast, but a completion on the restored slot re-prefills the whole prompt: the KV is repopulated and NOT reused",
       "elapsed_s": 98.9
+    },
+    "capability:en": {
+      "lang": "en",
+      "tasks": {
+        "01": {
+          "task": "01-bugfix-diff.md",
+          "nonce": "d26914577595f03c",
+          "score": {
+            "kind": "anchors",
+            "passed": 6,
+            "total": 6,
+            "pct": 100.0,
+            "missed": []
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 207,
+          "prompt_tokens": 325,
+          "reasoning_len": 0,
+          "wall_s": 13.0,
+          "invalid_run": false
+        },
+        "02": {
+          "task": "02-bugfix-executable.md",
+          "nonce": "a86301e610829118",
+          "score": {
+            "kind": "executable",
+            "passed": 7,
+            "total": 7,
+            "pct": 100.0,
+            "failed": [],
+            "extraction_error": null
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 191,
+          "prompt_tokens": 379,
+          "reasoning_len": 0,
+          "wall_s": 12.4,
+          "invalid_run": false
+        },
+        "03": {
+          "task": "03-agentic-plan.md",
+          "nonce": "55f990f2cea5119f",
+          "score": {
+            "kind": "unscored",
+            "passed": null,
+            "total": null,
+            "pct": null
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 547,
+          "prompt_tokens": 402,
+          "reasoning_len": 0,
+          "wall_s": 32.7,
+          "invalid_run": false
+        },
+        "04": {
+          "task": "04-agentic-triage.md",
+          "nonce": "04173c8dc3d01104",
+          "score": {
+            "kind": "anchors",
+            "passed": 6,
+            "total": 6,
+            "pct": 100.0,
+            "missed": []
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 481,
+          "prompt_tokens": 447,
+          "reasoning_len": 0,
+          "wall_s": 29.4,
+          "invalid_run": false
+        },
+        "05": {
+          "task": "05-product-tradeoff.md",
+          "nonce": "13e770a046bf6911",
+          "score": {
+            "kind": "anchors",
+            "passed": 7,
+            "total": 7,
+            "pct": 100.0,
+            "missed": []
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 750,
+          "prompt_tokens": 424,
+          "reasoning_len": 0,
+          "wall_s": 46.4,
+          "invalid_run": false
+        }
+      },
+      "objective_pct": 100.0,
+      "scored_tasks": 4,
+      "elapsed_s": 134.0
+    },
+    "capability:pt-BR": {
+      "lang": "pt-BR",
+      "tasks": {
+        "01": {
+          "task": "01-bugfix-diff.md",
+          "nonce": "8fd868dd5e0acd78",
+          "score": {
+            "kind": "anchors",
+            "passed": 5,
+            "total": 6,
+            "pct": 83.3,
+            "missed": [
+              "precise_condition"
+            ]
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 332,
+          "prompt_tokens": 379,
+          "reasoning_len": 0,
+          "wall_s": 20.6,
+          "invalid_run": false
+        },
+        "02": {
+          "task": "02-bugfix-executavel.md",
+          "nonce": "908af137d3dbb4e6",
+          "score": {
+            "kind": "executable",
+            "passed": 7,
+            "total": 7,
+            "pct": 100.0,
+            "failed": [],
+            "extraction_error": null
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 281,
+          "prompt_tokens": 434,
+          "reasoning_len": 0,
+          "wall_s": 17.7,
+          "invalid_run": false
+        },
+        "03": {
+          "task": "03-agentico-plano.md",
+          "nonce": "9acf1d8934fb77de",
+          "score": {
+            "kind": "unscored",
+            "passed": null,
+            "total": null,
+            "pct": null
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 489,
+          "prompt_tokens": 464,
+          "reasoning_len": 0,
+          "wall_s": 31.9,
+          "invalid_run": false
+        },
+        "04": {
+          "task": "04-agentico-triagem.md",
+          "nonce": "235b52d4868bed0d",
+          "score": {
+            "kind": "anchors",
+            "passed": 6,
+            "total": 6,
+            "pct": 100.0,
+            "missed": []
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 637,
+          "prompt_tokens": 488,
+          "reasoning_len": 0,
+          "wall_s": 42.6,
+          "invalid_run": false
+        },
+        "05": {
+          "task": "05-produto-tradeoff.md",
+          "nonce": "e1210e5f87790071",
+          "score": {
+            "kind": "anchors",
+            "passed": 7,
+            "total": 7,
+            "pct": 100.0,
+            "missed": []
+          },
+          "finish_reason": "stop",
+          "completion_tokens": 654,
+          "prompt_tokens": 505,
+          "reasoning_len": 0,
+          "wall_s": 45.1,
+          "invalid_run": false
+        }
+      },
+      "objective_pct": 95.8,
+      "scored_tasks": 4,
+      "elapsed_s": 158.0,
+      "rescored": [
+        {
+          "tasks_changed": [
+            "01"
+          ],
+          "previous_objective_pct": 91.7
+        }
+      ]
     }
   },
   "passes": [
@@ -348,28 +452,52 @@
         "median_tok_s": 20.88
       },
       "finished_utc": "2026-08-28T15:22:42+00:00"
+    },
+    {
+      "scenarios": [
+        "capability"
+      ],
+      "started_utc": "2026-08-28T17:41:45+00:00",
+      "health_before": {
+        "probes": [
+          20.34,
+          19.83,
+          19.87
+        ],
+        "median_tok_s": 19.87
+      },
+      "health_after": {
+        "probes": [
+          19.8,
+          19.75,
+          19.99
+        ],
+        "median_tok_s": 19.8
+      },
+      "finished_utc": "2026-08-28T17:45:26+00:00"
     }
   ],
   "health_before": {
     "probes": [
-      21.53,
-      20.44,
-      20.69
+      20.34,
+      19.83,
+      19.87
     ],
-    "median_tok_s": 20.69
+    "median_tok_s": 19.87
   },
   "health_after": {
     "probes": [
-      20.88,
-      20.68,
-      20.88
+      19.8,
+      19.75,
+      19.99
     ],
-    "median_tok_s": 20.88
+    "median_tok_s": 19.8
   },
   "machine_state_after": {
     "python": "3.12.3",
-    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39"
+    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "probe": "AC=2 standby=0"
   },
-  "health_drift": 1.009,
-  "finished_utc": "2026-08-28T15:22:42+00:00"
+  "health_drift": 0.996,
+  "finished_utc": "2026-08-28T17:45:26+00:00"
 }

@@ -124,6 +124,66 @@ Decode cannot improve: the NPU shares the same LPDDR5X, and we are already at
 
 ---
 
+## Capability
+
+### The objective battery cannot rank reasoning quality, and here is the proof
+
+The anchors were always documented as "a floor, not a grade". The 2026-08-28 run
+demonstrated it with real output, and the demonstration matters more than the
+scores it undercuts.
+
+On task 05, three models scored 100 / 100 / 96.4 in English. Read the answers
+and the ordering inverts:
+
+| model | anchors | what the plan actually says |
+|---|---|---|
+| Ornith 35B | **7/7** | rejects (e) correctly — "e-capture only removes your 4-day touch, not the customer's legal review" — then credits itself the full 4 days anyway, stacks two overlapping levers, and lands on **21 → 1.46 days**, a 93% cut |
+| Flash-Next | 7/7 | rejects (e) and keeps the contract at 4 days throughout: **21 → 8.1 days** |
+| Qwen 27B | 6/7 | accepts (e), claims 4 days → 0.5: **21 → 6.16 days** |
+
+Ornith hits every anchor while contradicting itself two sections later. Its
+score is not wrong — every required concept *is* present — but a score built
+from concept presence cannot see an answer arguing against itself.
+
+So: use the battery to rule out models that never reach the concepts. Do not
+use it to order the models that do. Task 03 exists unscored for exactly this
+reason, and it turns out tasks 01-05 need the same humility.
+
+### Portuguese scores lower than English, on all three models
+
+| model | English | pt-BR |
+|---|---|---|
+| Qwen3.8-27B | 96.4% | 84.5% |
+| Flash-Next | 100% | 95.8% |
+| Ornith 35B | 100% | 92.2% |
+
+The direction is consistent across three independent models, which is the kind
+of signal that survives individual anchor noise. The magnitude is less
+trustworthy: these anchors have now produced two rounds of false negatives.
+
+At least one case is verified real. Asked in English, the dense model wrote
+"Two concurrent workers can both read `already_processed` as false". Asked the
+same question in Portuguese, it produced a *crash*-based mechanism — the
+process dying between apply and mark — and never mentioned duplication or
+concurrency, although the prompt says the payment is processed twice. Same
+model, same build, same session; only the language changed, and the diagnosis
+got worse.
+
+**This matters for anyone whose real usage is not in English.** It is also why
+this repository ships both variants of every task.
+
+#### The accent bug that understated every Portuguese score
+
+The first pt-BR test fixtures here were written without accents, so the pattern
+`legitim` validated cleanly against "legitima" and then failed silently against
+the "legítima" a model actually writes. Every pt-BR score was understated by
+roughly 4 points until the anchors were changed to fold accents before
+matching, and the fixtures were rewritten with proper accents so it cannot
+regress.
+
+A test suite that passes on text nobody would ever write proves nothing about
+text people do write.
+
 ## Models
 
 Head to head, both measured on **2026-08-28**, build b10665, same session, on a

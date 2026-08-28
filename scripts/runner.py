@@ -180,7 +180,12 @@ def _main(a) -> int:
                 if "answer" in r:
                     (out / "raw" / f"capability-{a.lang}-{tid}.txt").write_text(
                         r.pop("answer"), encoding="utf-8")
-        run["scenarios"][name] = res
+        # Capability is keyed by language: a model's score is not
+        # language-invariant, so pt-BR is a DIFFERENT result, not a newer
+        # version of the English one. Sharing the key would silently discard
+        # whichever ran first.
+        key = f"{name}:{a.lang}" if name == "capability" else name
+        run["scenarios"][key] = res
         print(f"  done in {res['elapsed_s']}s\n", flush=True)
 
     print("health probe (after)", flush=True)
