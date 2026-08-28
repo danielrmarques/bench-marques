@@ -1,0 +1,52 @@
+# The pending sweep on Flash-Next.
+#
+# Its speed is already measured (21.5 tok/s decode, 91 GB resident) and five
+# differences from a published "recommended" config were already refuted here:
+# --cache-type q4_0, --spec-type draft-mtp, -np 1 -c 32768, --jinja, explicit
+# -fa on. None of them are repeated below.
+#
+# What remains untested is the one hypothesis with a mechanism behind it: the
+# model reads ~9.5 GB per token against the ~6 its active parameters justify,
+# and the gap is the per-layer embedding table, addressed by hash.
+
+model_match: Qwen3.8-Flash-Next-UD-IQ4_XS
+
+common: >-
+  --parallel 2 -c 131072 -ngl 99
+  --cache-type-k q8_0 --cache-type-v q8_0
+  --slot-prompt-similarity 0.6 --cache-ram 0 --reasoning off
+
+variants:
+  - id: baseline
+    flags: ""
+    hypothesis: our measured configuration; expect ~21.5-21.9 tok/s at 91 GB
+    expect_from_previous_run: 21.90
+
+  - id: ple-offload-cpu
+    flags: -ot per_layer_token_embd=CPU
+    hypothesis: >-
+      MOST PROMISING. Moves the PLE table off the GPU path. If the 9.5 vs 6 GB
+      per token gap really is the PLE, this either frees bandwidth or proves
+      the table is not what is being read.
+    watch: memory should drop well below 91 GB; if it does not, the flag did
+      not match the tensor name and the variant is void
+
+  - id: micro-batch-512-64
+    flags: -b 512 -ub 64
+    hypothesis: >-
+      from a DGX Spark profile. Note a large micro-batch already made turn 1
+      9% WORSE here, so this tests the opposite direction, not the same one.
+
+  - id: ngram-mod
+    flags: >-
+      --spec-type ngram-mod --spec-ngram-mod-n-match 24
+      --spec-ngram-mod-n-min 48 --spec-ngram-mod-n-max 64
+    hypothesis: >-
+      the only drafter available, since this GGUF carries no MTP head.
+      Prior evidence is bad: ngram-mod alone once took >30 min for 1200 tokens.
+      Recorded either way -- a pathological result is still a result.
+
+notes: |
+  Only run the combination of whichever variants win, and only after each has
+  been measured alone. Combining first is how you end up unable to attribute
+  the gain to anything.

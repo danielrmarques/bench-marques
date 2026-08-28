@@ -81,6 +81,38 @@ That second direction is not ceremony. It caught an anchor that accepted
 and a test set where the deliberately buggy code scored 5/7 because the chosen
 numbers happened to hide the rounding bug.
 
+## Running it
+
+`scenarios.yaml` is the catalogue: every scenario states its question, its
+method, its artifact, and what it decides. It also carries the standing audit
+of what has and has not been measured, so a gap does not depend on anyone
+remembering it.
+
+```bash
+export BENCH_URL=http://127.0.0.1:8080     # where llama-server answers
+
+# scenarios reachable over HTTP against an already-served model
+python3 scripts/runner.py --url "$BENCH_URL" --model qwen3.8-27b-q4 \
+  --scenarios decode_base,prefill_vs_ctx,decode_vs_ctx,slot_eviction,request_toll,capability \
+  --floor 14.0
+
+# scenarios that need the server restarted between variants
+python3 scripts/sweep.py --variants sweeps/qwen3.8-27b-q4.yaml \
+  --url "$BENCH_URL" --model qwen3.8-27b-q4 \
+  --serve-cmd '<your serve script> {flags}' --stop-cmd '<your stop script>' \
+  --expect Qwen3.8-27B
+```
+
+Both write to `results/<date>/<model>/`, keeping the raw answers alongside the
+scores. `--floor` aborts before wasting an hour if the opening health probe is
+below the machine's known-good threshold.
+
+The harness enforces the things that are easy to promise and easy to forget:
+scenarios run strictly serially, health is probed before *and* after, a run
+that degraded more than 15% mid-way is marked invalid rather than published,
+each sweep variant gets its own log file, and a sweep refuses to start unless
+the server reports the model that was actually requested.
+
 ## Contributing data
 
 If you have Strix Halo (or nearby hardware) and want to compare, the tooling in

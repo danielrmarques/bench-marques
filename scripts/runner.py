@@ -30,6 +30,8 @@ import _capability
 import _decode_ctx
 import _prefill_ctx
 import _probe
+import _request_toll
+import _slot_eviction
 import _slot_cache
 from _http import props
 
@@ -70,6 +72,8 @@ SPEED = {
     "decode_base": lambda url, a: health(url, 3),
     "prefill_vs_ctx": lambda url, a: _prefill_ctx.run(url),
     "decode_vs_ctx": lambda url, a: _decode_ctx.run(url),
+    "slot_eviction": lambda url, a: _slot_eviction.run(url, a.blocks),
+    "request_toll": lambda url, a: _request_toll.run(url),
     "kv_persistence": lambda url, a: _slot_cache.run(url, a.blocks),
     "capability": lambda url, a: _capability.run(url, a.lang, a.tasks or None,
                                                  a.max_tokens),

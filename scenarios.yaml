@@ -1,18 +1,18 @@
 # ============================================================================
 # The complete scenario catalogue.
 #
-# A scenario is a question with a defined method and a defined artifact. If a
-# scenario cannot say what would change your mind, it does not belong here.
+# A scenario is a question with a defined method and a defined artifact. If it
+# cannot say what would change your mind, it does not belong here.
 #
-# Order matters: speed scenarios run before capability ones, because a machine
-# that fails its health probe invalidates everything that follows.
+# Order matters. Speed scenarios run before capability ones, because a machine
+# that fails its health probe invalidates everything after it.
 # ============================================================================
 
 meta:
-  version: 1
-  # Nothing in this file may be run in parallel with anything else in it.
-  # A parallel sweep once restarted the server mid-run and destroyed a 60k
-  # data point that had cost 20 minutes.
+  version: 2
+  # Nothing here may run in parallel with anything else here. A parallel sweep
+  # once restarted the server mid-run and destroyed a 60k data point that had
+  # cost 20 minutes to produce.
   serial_only: true
 
 preconditions:
@@ -26,12 +26,15 @@ preconditions:
   - id: health_probe_above_floor
     why: the final gate; below the floor, stop and reboot
 
+# ---------------------------------------------------------------------------
+# Scenarios reachable over HTTP against an already-served model.
+#   runner.py --scenarios <id>,<id>
+# ---------------------------------------------------------------------------
 scenarios:
 
-  # --- speed --------------------------------------------------------------
   - id: decode_base
     group: speed
-    question: How fast does this model generate, with nothing else going on?
+    question: How fast does it generate with nothing else going on?
     method: 3 probes of 200 tokens, cache_prompt=false, median reported
     module: _probe.py
     minutes: 2
@@ -39,13 +42,13 @@ scenarios:
 
   - id: prefill_vs_ctx
     group: speed
-    question: How fast does it ingest, and does ingestion degrade or merely saturate?
+    question: How fast does it ingest, and does ingestion degrade or saturate?
     method: unique prompts at ~1k / ~8k / ~18k so no cache is inherited
     module: _prefill_ctx.py
     minutes: 5
     artifact: prefill curve, peak, degrades_after_peak
-    note: prefill is compute-bound and decode is bandwidth-bound; a model can
-          win one and lose the other, which is exactly what Flash-Next does
+    note: prefill is compute-bound, decode is bandwidth-bound; a model can win
+          one and lose the other, which is exactly what Flash-Next does
 
   - id: decode_vs_ctx
     group: speed
@@ -55,73 +58,135 @@ scenarios:
     module: _decode_ctx.py
     minutes: 20
     artifact: drop curve, max_drop_pct
-    decides: whether the ROCm backend is worth testing at all (<15% drop = no)
-    status: measured on Flash-Next (52% at 30k); THE CONTROL ON THE DENSE MODEL
-            IS STILL MISSING, so the drop cannot yet be attributed to the model
-            rather than to the Vulkan backend
+    decides: whether the ROCm backend is worth testing (<15% drop = no)
 
-  - id: footprint
-    group: speed
-    question: What does it cost to hold and to load?
-    method: resident memory after load, and wall-clock load time
-    minutes: 2
-    artifact: memory_gb, load_s
-    note: requires launching the server, so it is recorded by the operator
-          rather than probed over HTTP
+  - id: slot_eviction
+    group: serving
+    question: Does a tiny auxiliary request steal the conversation's slot?
+    method: long prompt, then a short request sharing its preamble, then the
+            long prompt again; count what had to be re-prefilled
+    module: _slot_eviction.py
+    minutes: 8
+    artifact: turn-2 prompt tokens, seconds saved, cache_survived
+    note: our highest-impact serving finding and it had no script until now.
+          Two slots alone do NOT fix eviction -- the default similarity
+          threshold of 0.10 lets a 17-token request take a slot holding 13k.
 
-  - id: flag_sweep
-    group: speed
-    question: Does any single flag beat our baseline?
-    method: baseline plus ONE variable at a time, a separate log per variant,
-            re-probing health between variants
-    minutes: 25
-    artifact: table of variant vs decode vs memory
-    note: one variant per log file. Reusing a single log once overwrote the
-          error message of the only variant that failed.
+  - id: request_toll
+    group: serving
+    question: What does a request cost before a single token is generated?
+    method: same prompt at 29 / 64 / 200 tokens; the intercept is the toll
+    module: _request_toll.py
+    minutes: 3
+    artifact: fixed_toll_s, marginal_tok_s
+    note: ~4-5 s that no drafter touches. It is why a 1.85x raw decode gain is
+          worth 1.11x on a 100-token answer, and why the drafter LOSES below
+          ~57 tokens -- the common case in an agent loop.
 
   - id: kv_persistence
-    group: speed
+    group: serving
     question: Does restoring KV from disk beat re-processing the prompt?
     method: cold prefill, save slot, erase, restore, re-issue
     module: _slot_cache.py
     minutes: 15
     requires: server started with --slot-save-path
     artifact: speedup, worth_it
-    note: this is the win LMCache advertises, without changing stacks
+    note: the win LMCache advertises, without changing stacks
 
-  # --- capability ---------------------------------------------------------
   - id: capability
     group: capability
     question: Which of these models can actually do the work?
-    method: all models, same tasks, same build, same session. Never compared
-            against a historical number.
+    method: all models, same tasks, same build, same session; never compared
+            against a historical number
     module: _capability.py
     minutes: 90
-    artifact: per-task score and the full raw answers
+    artifact: per-task score plus the full raw answers
     tasks:
-      - id: "01"
-        name: bugfix-diff
-        scoring: anchors
-        concept: a mark-after-apply reordering opens a duplication window
-      - id: "02"
-        name: bugfix-executable
-        scoring: executable
-        concept: discounts must take the largest rule, not stack them
-        note: the only scenario with no judgment at all -- the code runs
-      - id: "03"
-        name: agentic-plan
-        scoring: none
-        concept: a multi-file plan cannot be checked by term presence;
-                 kept for blind human review
-      - id: "04"
-        name: agentic-triage
-        scoring: anchors
-        concept: high p99 with normal p50 is a tail, not a capacity problem
-      - id: "05"
-        name: product-tradeoff
-        scoring: anchors
-        concept: attack the 68% that is customer wait; reject what is
-                 outside your control
+      - {id: "01", name: bugfix-diff, scoring: anchors,
+         concept: a mark-after-apply reordering opens a duplication window}
+      - {id: "02", name: bugfix-executable, scoring: executable,
+         concept: discounts take the largest rule, they do not stack,
+         note: the only scenario with no judgment at all -- the code runs}
+      - {id: "03", name: agentic-plan, scoring: none,
+         concept: a multi-file plan cannot be checked by term presence}
+      - {id: "04", name: agentic-triage, scoring: anchors,
+         concept: high p99 with normal p50 is a tail, not a capacity problem}
+      - {id: "05", name: product-tradeoff, scoring: anchors,
+         concept: attack the 68% that is customer wait; reject what is
+                  outside your control}
+
+# ---------------------------------------------------------------------------
+# Scenarios that require RESTARTING the server, so they have their own driver.
+#   sweep.py --variants sweeps/<model>.yaml
+# ---------------------------------------------------------------------------
+sweeps:
+  - id: spec_sweep
+    group: speed
+    question: Is the drafter setting still optimal on the current build?
+    variants_file: sweeps/qwen3.8-27b-q4.yaml
+    minutes: 30
+    artifact: decode per variant, winner, whether the win clears noise
+    blocking: true
+    why_blocking: the entire calibration was measured on build b10588 and the
+      binary underneath it has been replaced
+
+  - id: flag_sweep
+    group: speed
+    question: Does any single flag beat our baseline?
+    variants_file: sweeps/qwen3.8-flash-next.yaml
+    minutes: 25
+    artifact: table of variant vs decode vs memory
+    note: one variable per variant, one log file per variant. Reusing a single
+          log once overwrote the error of the only variant that failed.
+
+  - id: footprint
+    group: speed
+    question: What does it cost to hold and to load?
+    method: recorded by the sweep driver as load_s and memory_gb per variant
+    minutes: 0
+    artifact: memory_gb, load_s
+
+# ---------------------------------------------------------------------------
+# The audit. Written down so it does not depend on anyone remembering it.
+# State as of 2026-08-28, before any run on a healthy machine.
+# ---------------------------------------------------------------------------
+pending:
+  - id: revalidate_dense_on_current_build
+    status: PARTIAL
+    detail: a single decode number exists on the current build (23.79 tok/s),
+      but the n-sweep behind the n=3 choice, the acceptance rate and the health
+      floor were all measured on the previous one
+    covered_by: sweeps/qwen3.8-27b-q4.yaml
+    blocking: true
+
+  - id: capability_of_flash_next
+    status: NOT DONE
+    detail: its speed is fully measured and it loses on both axes, but no
+      capability battery has ever been run on it, so the quality question it
+      was downloaded to answer is still open
+    covered_by: capability
+
+  - id: decode_vs_ctx_control_on_dense
+    status: NOT DONE
+    detail: Flash-Next drops 52% at 30k. Without the same curve on the dense
+      model the drop cannot be attributed to the model rather than to Vulkan.
+    covered_by: decode_vs_ctx
+    decides: spec_sweep of the ROCm backend
+
+  - id: kv_persistence
+    status: NOT DONE
+    covered_by: kv_persistence
+
+  - id: speculation_knobs
+    status: NOT DONE
+    detail: --spec-draft-p-min and --spec-draft-n-min have never been touched;
+      both default to 0
+    covered_by: sweeps/qwen3.8-27b-q4.yaml
+
+  - id: rocm_backend
+    status: BLOCKED
+    detail: conditional on decode_vs_ctx_control_on_dense. Switching backends
+      invalidates the entire calibration, so it needs a proven gain first.
 
 recording:
   path: results/<date>/<model_id>/

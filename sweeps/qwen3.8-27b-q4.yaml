@@ -1,0 +1,58 @@
+# Revalidation of the dense working model on the CURRENT build.
+#
+# WHY THIS IS FIRST AND BLOCKING: the whole calibration -- MTP n=3, the 63%
+# acceptance, the 14.0 tok/s health floor, the 21.6 expected decode -- was
+# measured on build b10588. The binary underneath every one of those numbers
+# has since been replaced. Measuring anything else before this confuses "it is
+# the model" with "it is the build".
+#
+# A single decode number on the new build already exists (23.79 tok/s), but the
+# n-sweep behind the n=3 choice was never redone. If the optimum moved, every
+# downstream comparison inherits the wrong drafter setting.
+
+model_match: Qwen3.8-27B-UD-Q4_K_XL
+
+# Everything except the dimension being swept. The spec flags are absent on
+# purpose: each variant declares its own.
+common: >-
+  --parallel 2 -c 131072 -ngl 99
+  --cache-type-k q8_0 --cache-type-v q8_0
+  --slot-prompt-similarity 0.6 --cache-ram 0 --reasoning off
+
+variants:
+  - id: mtp-n3-baseline
+    flags: --spec-type draft-mtp --spec-draft-n-max 3
+    hypothesis: the calibrated optimum from b10588; expect ~21.6-23.8 tok/s
+    expect_from_previous_build: 21.59
+
+  - id: mtp-n2
+    flags: --spec-type draft-mtp --spec-draft-n-max 2
+    hypothesis: higher acceptance (73.6%) but drafts less per round
+    expect_from_previous_build: 20.72
+
+  - id: mtp-n4
+    flags: --spec-type draft-mtp --spec-draft-n-max 4
+    hypothesis: clearly worse before; confirms the curve still has the same shape
+    expect_from_previous_build: 16.87
+
+  - id: no-drafter
+    flags: ""
+    hypothesis: isolates what the drafter is actually worth on this build
+
+  # --- knobs never tested, from item 5 of the queue ---
+  - id: mtp-n3-pmin-0.6
+    flags: --spec-type draft-mtp --spec-draft-n-max 3 --spec-draft-p-min 0.6
+    hypothesis: >-
+      default is 0.00, so every draft is verified regardless of confidence.
+      A threshold should cut wasted verification -- or cost acceptance.
+
+  - id: mtp-n3-nmin-2
+    flags: --spec-type draft-mtp --spec-draft-n-max 3 --spec-draft-n-min 2
+    hypothesis: default 0; a floor may avoid drafting rounds too short to pay off
+
+notes: |
+  NOT covered by this sweep, because a decode probe cannot see it:
+    * -sps 0.6 governs which SLOT a request lands in, so it only shows up with
+      two concurrent requests of different lengths. It needs its own scenario.
+    * The ~4-5 s fixed per-request toll is invisible to a 200-token probe
+      average; it needs the short-answer measurement (29 and 64 tokens).

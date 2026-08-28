@@ -20,6 +20,26 @@ whole sweep was discarded.
 
 ---
 
+## Phase 0 — Revalidate the calibration (~30 min, BLOCKING)
+
+Every calibrated number — the `n=3` drafter setting, the 63% acceptance, the
+health floor, the expected decode — was measured on build **b10588**. The binary
+underneath all of them has since been replaced. Measuring anything else first
+confuses "it is the model" with "it is the build".
+
+```bash
+python3 scripts/sweep.py --variants sweeps/qwen3.8-27b-q4.yaml \
+  --url "$BENCH_URL" --model qwen3.8-27b-q4 \
+  --serve-cmd '<your serve script> {flags}' --stop-cmd '<your stop script>' \
+  --expect Qwen3.8-27B
+```
+
+If the optimum moved, update the configuration **before** anything else runs.
+A single decode number on the current build already exists (23.79 tok/s), but
+one number is not the n-sweep that justified the setting.
+
+---
+
 ## Phase 1 — Speed (~60 min)
 
 For **each** model:
@@ -28,7 +48,14 @@ For **each** model:
 2. **Base decode** — 3 probes of 200 tokens
 3. **Prefill vs context** — 1k / 8k / 18k, unique prompt each time (no cache)
 4. **Decode vs context** — `decode-vs-ctx.sh` (0.2k / 2k / 10k / 30k)
-5. Memory footprint and load time
+5. Memory footprint and load time (recorded by the sweep driver)
+6. **Serving behaviour** — `slot_eviction` and `request_toll`
+
+The last one matters more than it looks. There is a fixed ~4–5 s cost per
+request that no drafter touches, so a 1.85× raw decode gain is worth 1.11× on a
+100-token answer and *loses* below ~57 tokens — the common case in an agent
+loop. A benchmark that only reports steady-state decode overstates what a user
+experiences.
 
 **Item 4 is the missing control.** We know Flash-Next drops 52% at 30k, but not
 whether Qwen drops the same. Without it we cannot attribute the loss to the
@@ -98,3 +125,12 @@ health probes **before and after** each model.
 8. **Writing anchors that match your own phrasing.** The first anchor set needed
    six false-negative fixes, one of them systemic (a missing `re.DOTALL` meant
    no concept split across two lines was ever detected).
+9. **Trusting a stop that was never confirmed.** A PowerShell `.Count` returns
+   the string `"0"` when nothing is running, so an emptiness test never fired.
+   The launcher reported success while the OLD model kept answering, and every
+   measurement after it was of the wrong weights. `sweep.py` now refuses to
+   start unless `/props` names the model that was asked for.
+10. **Measuring what a stub cannot show.** A server that answers instantly
+    produces a flat wall-time line, and the toll derived from it is arithmetic
+    noise dressed as a result. `request_toll` marks that case degenerate rather
+    than reporting it.
