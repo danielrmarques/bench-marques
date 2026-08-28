@@ -4,12 +4,12 @@
 #   ./slot-cache.sh [blocos]
 #
 # O turno 1 de cada sessao custa 60-220s de prefill, e e o unico custo que o
-# cache de prefixo NAO cobre (ele vive na RAM do slot e morre com o processo).
-# O llama.cpp sabe salvar/restaurar a KV de um slot em arquivo. Se restaurar for
+# the prefix cache does NOT cover (it lives in slot RAM and dies with the process).
+# llama.cpp can save/restore a slot's KV to a file. If restoring is
 # muito mais barato que reprocessar, esse custo desaparece -- e e exatamente o
-# que o LMCache promete, sem trocar de pilha.
+# what LMCache promises, without changing stacks.
 #
-# EXIGE maquina sadia (./health.sh) e servidor com --slot-save-path.
+# REQUIRES a healthy machine (./health.sh) and a server with --slot-save-path.
 set -uo pipefail
 cd "$(dirname "$0")" && source ./_config.sh
 IP=$(host_ip); BL="${1:-90}"

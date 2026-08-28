@@ -3,8 +3,8 @@
 
 Buraco real na nossa evidencia: todas as sondas de saude usam prompt curto.
 Benchmarks de Strix Halo afirmam que "Vulkan degrada acima de ~4K de contexto
-enquanto ROCm com Flash Attention se mantem estavel acima de 8K". Se for
-verdade AQUI, importa muito -- o dsh roda com 29-34k. Se nao for, nao ha o que
+while ROCm with Flash Attention stays stable above 8K". If that holds HERE it
+matters a lot -- the agent runs at 29-34k. If it does not, there is nothing to
 ganhar trocando de backend, e a troca invalidaria toda a calibragem.
 
 Mede decode (tokens/s reportado pelo servidor) em varios tamanhos de contexto.
@@ -22,7 +22,7 @@ BLOCO = ("def processar(registro, cliente, tentativas=3):\n"
          "        except TimeoutError:\n"
          "            continue\n"
          "    return None\n"
-         "# comentario de enchimento para ocupar tokens de contexto\n")
+         "# filler comment to take up context tokens\n")
 
 ALVOS = [(2, "~0,2k"), (18, "~2k"), (90, "~10k"), (270, "~30k"), (540, "~60k")]
 
@@ -71,9 +71,9 @@ def main() -> int:
         pior = min(linhas, key=lambda x: x["relativo"])
         print(f"\n  queda maxima: {(1-pior['relativo'])*100:.0f}% em {pior['rotulo']}", flush=True)
         if pior["relativo"] < 0.85:
-            print("  -> o decode CAI com o contexto. Vale testar o backend ROCm.", flush=True)
+            print("  -> decode DOES fall off with context. Worth testing the ROCm backend.", flush=True)
         else:
-            print("  -> o decode se mantem. Trocar de backend nao teria o que ganhar aqui.", flush=True)
+            print("  -> decode holds. Switching backends would gain nothing here.", flush=True)
     return 0
 
 

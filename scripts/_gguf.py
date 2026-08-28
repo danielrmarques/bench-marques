@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Le metadados de um GGUF sem carregar o modelo.
+"""Read GGUF metadata without loading the model.
 
-    _gguf.py <caminho.gguf>
+    _gguf.py <path.gguf>
 
-Imprime, uma por linha:  arch=<nome>  ctx_train=<n>  mtp=<sim|nao>  params=<n>
+Prints, one per line:  arch=<name>  ctx_train=<n>  mtp=<yes|no>  params=<n>
 
-Existe para o serve.sh decidir as flags sozinho em vez de eu manter lista:
-  - mtp=sim  -> vale --spec-type draft-mtp --spec-draft-n-max 3 (1,85x medido)
+Exists so the launcher can decide flags on its own instead of hand-keeping a list:
+  - mtp=yes  -> worth --spec-type draft-mtp --spec-draft-n-max 3 (1.85x measured)
   - ctx_train -> teto de -c; pedir mais que isso e pedir extrapolacao
 """
 import io, json, os, struct, sys
@@ -20,7 +20,7 @@ def ler(path: str, limite: int = 96 * 1024 * 1024) -> dict:
         buf = fh.read(limite)
     b = io.BytesIO(buf)
     if b.read(4) != b"GGUF":
-        raise ValueError("nao e GGUF")
+        raise ValueError("not a GGUF")
     struct.unpack("<I", b.read(4))
     _, n_kv = struct.unpack("<QQ", b.read(16))
 
@@ -45,8 +45,8 @@ def ler(path: str, limite: int = 96 * 1024 * 1024) -> dict:
     out = {}
     for _ in range(n_kv):
         k = rstr(); t = rd("<I")
-        # As tabelas de tokenizer tem 150k+ strings e dominam o tempo de parse.
-        # Nenhum campo que interessa mora nelas -- pular sem materializar.
+        # Tokenizer tables hold 150k+ strings and dominate parse time.
+        # No field we care about lives in them -- skip without materializing.
         if k.startswith("tokenizer."):
             _pular(b, t)
             continue
@@ -54,12 +54,12 @@ def ler(path: str, limite: int = 96 * 1024 * 1024) -> dict:
         if ("general.architecture" in out
                 and any(x.endswith(".context_length") for x in out)
                 and any(("nextn" in x or "mtp" in x.lower()) for x in out)):
-            break                      # ja temos tudo; nao ler o resto
+            break                      # we have everything; do not read the rest
     return out
 
 
 def _pular(b, t):
-    """Avanca o offset sem construir o valor."""
+    """Advance the offset without building the value."""
     def rd(f): return struct.unpack(f, b.read(struct.calcsize(f)))[0]
     if t == 8:
         b.seek(rd("<Q"), 1); return
@@ -80,26 +80,29 @@ def _pular(b, t):
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".gguf-cache.json")
 
 
-def em_cache(path: str) -> dict | None:
-    """Cache por caminho+mtime+tamanho: parsear GGUF le dezenas de MB do /mnt/c."""
+def read_cache(path: str) -> dict | None:
+    """Cache by path+mtime+size: parsing a GGUF reads tens of MB off the disk."""
     try:
         st = os.stat(path)
-        chave = f"{path}|{int(st.st_mtime)}|{st.st_size}"
+        key = f"{path}|{int(st.st_mtime)}|{st.st_size}"
         with open(CACHE, encoding="utf-8") as fh:
-            return json.load(fh).get(chave)
+            hit = json.load(fh).get(key)
+        # an entry written by an older version lacks 'name'; recompute instead
+        # of raising KeyError on it
+        return hit if hit and {"arch", "ctx", "mtp", "name"} <= hit.keys() else None
     except Exception:
         return None
 
 
-def gravar_cache(path: str, valor: dict) -> None:
+def write_cache(path: str, value: dict) -> None:
     try:
         st = os.stat(path)
-        chave = f"{path}|{int(st.st_mtime)}|{st.st_size}"
+        key = f"{path}|{int(st.st_mtime)}|{st.st_size}"
         d = {}
         if os.path.exists(CACHE):
             with open(CACHE, encoding="utf-8") as fh:
                 d = json.load(fh)
-        d[chave] = valor
+        d[key] = value
         with open(CACHE, "w", encoding="utf-8") as fh:
             json.dump(d, fh)
     except Exception:
@@ -107,14 +110,14 @@ def gravar_cache(path: str, valor: dict) -> None:
 
 
 def main() -> int:
-    c = em_cache(sys.argv[1])
+    c = read_cache(sys.argv[1])
     if c:
-        print(f"arch={c['arch']} ctx_train={c['ctx']} mtp={c['mtp']} nome={c['nome']}")
+        print(f"arch={c['arch']} ctx_train={c['ctx']} mtp={c['mtp']} name={c['name']}")
         return 0
     try:
         md = ler(sys.argv[1])
     except Exception as e:
-        print(f"arch=? ctx_train=0 mtp=nao erro={type(e).__name__}")
+        print(f"arch=? ctx_train=0 mtp=no error={type(e).__name__}")
         return 1
     arch = md.get("general.architecture", "?")
     ctx = 0
@@ -122,10 +125,10 @@ def main() -> int:
         if k.endswith(".context_length") and isinstance(v, int):
             ctx = v; break
     mtp = any(("nextn" in k or "mtp" in k.lower()) for k in md)
-    nome = md.get("general.name", "?")
-    gravar_cache(sys.argv[1], {"arch": arch, "ctx": ctx,
-                               "mtp": "sim" if mtp else "nao", "nome": nome})
-    print(f"arch={arch} ctx_train={ctx} mtp={'sim' if mtp else 'nao'} nome={nome}")
+    name = md.get("general.name", "?")
+    write_cache(sys.argv[1], {"arch": arch, "ctx": ctx,
+                               "mtp": "yes" if mtp else "no", "name": name})
+    print(f"arch={arch} ctx_train={ctx} mtp={'yes' if mtp else 'no'} name={name}")
     return 0
 
 

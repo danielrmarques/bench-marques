@@ -9,7 +9,7 @@ BLOCO = ("def processar(registro, cliente, tentativas=3):\n"
          "            return cliente.enviar(registro, timeout=30)\n"
          "        except TimeoutError:\n"
          "            continue\n"
-         "# enchimento para ocupar contexto\n")
+         "# filler to take up context\n")
 
 
 def post(url: str, corpo: dict | None = None, tmo: int = 2400):

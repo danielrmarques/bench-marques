@@ -4,9 +4,10 @@
 #   ./decode-vs-ctx.sh [n_predict]
 #
 # Responde se vale testar o backend ROCm: benchmarks de Strix Halo afirmam que
-# Vulkan degrada acima de ~4K de contexto e ROCm nao. Nunca medimos isso aqui --
-# todas as sondas de saude usam prompt curto. Se o decode nao cair, trocar de
-# backend nao teria ganho e invalidaria toda a calibragem.
+# The claim: Vulkan degrades above ~4K of context and ROCm does not. We never
+# measured that here -- every health probe uses a short prompt. If decode does
+# not fall off, switching backends would gain nothing and the whole premise of
+# the calibration stands.
 #
 # EXIGE maquina sadia: rode ./health.sh antes.
 set -uo pipefail

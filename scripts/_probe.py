@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Uma sonda de decode.  uso: _probe.py <base_url> [n_predict]
-Imprime 'tok/s' ou 'erro'. cache_prompt=false para nao herdar prefill."""
+Prints 'tok/s' or 'error'. cache_prompt=false so prefill is not inherited."""
 import json, sys, urllib.request
 
 def main() -> int:
@@ -17,7 +17,7 @@ def main() -> int:
         with urllib.request.urlopen(req, timeout=600) as r:
             t = (json.load(r).get("timings") or {})
     except Exception as e:
-        print(f"erro:{type(e).__name__}")
+        print(f"error:{type(e).__name__}")
         return 1
     print(f"{t.get('predicted_per_second', 0):.2f}")
     return 0

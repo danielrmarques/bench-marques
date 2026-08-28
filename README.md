@@ -1,68 +1,100 @@
 # bench-marques
 
-Benchmarks reproduziveis de LLMs locais em **AMD Ryzen AI MAX+ 395 (Strix Halo)**
-com llama.cpp/Vulkan.
+Reproducible local-LLM benchmarks on **AMD Ryzen AI MAX+ 395 (Strix Halo)** with
+llama.cpp / Vulkan.
 
-Nao e uma tabela de numeros: e o **metodo**, o que foi **refutado**, e por que.
-Boa parte do valor esta no que NAO funciona -- cada refutacao aqui custou uma
-rodada de medicao, e economiza a de quem ler.
+This is not a table of numbers. It is the **method**, what was **refuted**, and
+why. Much of the value is in what does *not* work — every refutation here cost a
+measurement run, and saves yours.
 
-Existe porque ha pouquissimo dado publico desta arquitetura, e porque quase todo
-numero que circula vem de hardware diferente sem que isso esteja declarado. Uma
-configuracao "recomendada" que testamos tinha **cinco** diferencas em relacao a
-nossa: nenhuma das cinco melhorou nada aqui, e cada uma tem causa identificada.
+It exists because there is very little public data for this architecture, and
+because most numbers that circulate come from different hardware without saying
+so. One "recommended" configuration we tested differed from ours in **five**
+flags: none of the five improved anything here, and each failure has an
+identified cause.
 
-Por [Daniel Marques](https://github.com/danielmarques). O nome e trocadilho com
-o sobrenome -- benchmarks, bench-marques.
+By [Daniel Marques](https://github.com/danielrmarques). The name is a pun on the
+author's surname — bench-marques.
 
-## Hardware de referencia
+## Reference hardware
 
 | | |
 |---|---|
-| CPU/GPU | AMD Ryzen AI MAX+ 395 / Radeon 8060S (memoria unificada) |
-| RAM | 127 GB LPDDR5X-8000, 256 bits |
-| **Banda efetiva MEDIDA** | **205 GB/s** (80% do teorico de 256) |
-| Orcamento util p/ pesos | ~110 GB |
+| CPU / GPU | AMD Ryzen AI MAX+ 395 / Radeon 8060S (unified memory) |
+| RAM | 127 GB LPDDR5X-8000, 256-bit |
+| **Measured effective bandwidth** | **205 GB/s** (80% of the 256 GB/s theoretical) |
+| Usable weight budget | ~110 GB |
 | Backend | Vulkan (llama.cpp) |
-| SO | Windows 11 Pro + WSL2 |
+| OS | Windows 11 Pro + WSL2 |
 
-## A regra que prediz velocidade nesta maquina
-
-```
-MoE:   tok/s ~= 205 / (1,0 GB por bilhao de parametros ATIVOS)
-Denso: tok/s ~= 205 / (tamanho do arquivo em GB)
-```
-
-Validada em 4 modelos com erro <= 10%, inclusive fora do dominio (outro
-backend, outra quantizacao: previsto 41,9, medido 39,53).
-
-**Onde ela FALHA:** modelos com embedding por camada. No Qwen3.8-Flash-Next
-previu 34 tok/s e o medido foi 21,5 -- erro de 58% para mais, porque a tabela
-PLE acessada por hash nao entra na conta de parametros ativos.
-
-## Estrutura
+## The rule that predicts speed on this machine
 
 ```
-scripts/   ferramentas de medicao (portaveis)
-tasks/     cenarios de avaliacao de capacidade
-results/   medicoes brutas, uma pasta por rodada
-docs/      metodo, armadilhas, e o registro do que foi refutado
+MoE:   tok/s ~= 205 / (1.0 GB per billion ACTIVE parameters)
+Dense: tok/s ~= 205 / (file size in GB)
 ```
 
-## Como contribuir com dados
+Validated on 4 models within 10% error, including outside its domain (different
+backend, different quantization: predicted 41.9, measured 39.53).
 
-Se voce tem Strix Halo (ou hardware proximo) e quer comparar, os scripts em
-`scripts/` sao portaveis. O que pedimos junto de qualquer numero:
+**Where it FAILS:** models with per-layer embeddings. On Qwen3.8-Flash-Next it
+predicted 34 tok/s and the measurement was 21.5 — **58% over**, because the
+hash-addressed PLE table does not show up in the active-parameter count.
 
-- **modelo e quantizacao exatos** (nome do arquivo GGUF)
-- **build do llama.cpp** e backend (Vulkan / ROCm / CUDA)
-- **linha de comando completa** do servidor
-- **estado da maquina**: na tomada? quantos ciclos de standby desde o boot?
-- **prefill e decode separados**, com o tamanho de contexto de cada medida
+## Layout
 
-Numero sem esse contexto nao e comparavel -- foi exatamente o problema que
-motivou este repositorio.
+```
+scripts/       portable measurement tooling
+tasks/         capability evaluation scenarios (English)
+tasks/pt-BR/   the same scenarios in Portuguese
+results/       raw measurements, one folder per run
+docs/          method, pitfalls, and the record of what was refuted
+```
 
-## Licenca
+The scenarios ship in two languages because a model's score is not
+language-invariant, and the original measurements were taken in Portuguese.
+English is the default; if you compare against a published number here, use
+the same variant it was produced with.
 
-MIT — Copyright (c) 2026 Daniel Marques. Ver [LICENSE](LICENSE).
+### Scoring
+
+Two of the five scenarios are scored without human judgment:
+
+- **Task 02** runs the generated code against 7 specification tests
+  (`scripts/check_executable.py`). Either it passes or it does not.
+- **Tasks 01, 04 and 05** use text anchors (`scripts/anchors.py`) that detect
+  whether the required *concept* appeared. This is a floor, not a grade — a
+  text can cite the right constraint and still conclude nonsense.
+
+Task 03 has no objective measure: a multi-file plan cannot be checked by term
+presence.
+
+Both scorers have versioned tests that validate them **in both directions** —
+a good answer must score, and a plausible-but-wrong answer must not:
+
+```bash
+cd scripts && python3 test_anchors.py && python3 test_executable.py
+```
+
+That second direction is not ceremony. It caught an anchor that accepted
+"we do not have enough capacity" as evidence the model had ruled capacity out,
+and a test set where the deliberately buggy code scored 5/7 because the chosen
+numbers happened to hide the rounding bug.
+
+## Contributing data
+
+If you have Strix Halo (or nearby hardware) and want to compare, the tooling in
+`scripts/` is portable. What we ask alongside any number:
+
+- **exact model and quantization** (the GGUF filename)
+- **llama.cpp build** and backend (Vulkan / ROCm / CUDA)
+- **the full server command line**
+- **machine state**: on AC power? how many standby cycles since boot?
+- **prefill and decode reported separately**, each with its context size
+
+A number without that context is not comparable — which is precisely the problem
+this repository exists to fix.
+
+## License
+
+MIT — Copyright (c) 2026 Daniel Marques. See [LICENSE](LICENSE).
