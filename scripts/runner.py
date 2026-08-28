@@ -114,6 +114,19 @@ def main() -> int:
     out = Path(a.out) if a.out else ROOT / "results" / day / a.model
     (out / "raw").mkdir(parents=True, exist_ok=True)
 
+    # Running a second set of scenarios for the same model on the same day used
+    # to OVERWRITE the first. The scenarios are deliberately run in separate
+    # invocations -- a speed pass, then a capability pass -- so overwriting
+    # silently destroyed the earlier record. Merge instead, and keep each
+    # invocation's own health probes under the scenarios it actually covered.
+    prior = {}
+    run_file = out / "run.json"
+    if run_file.exists():
+        try:
+            prior = json.loads(run_file.read_text(encoding="utf-8"))
+        except Exception:
+            prior = {}
+
     run = {
         "model": a.model,
         "started_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -124,7 +137,8 @@ def main() -> int:
             "n_ctx_per_slot": (p.get("default_generation_settings") or {}).get("n_ctx"),
         },
         "machine_state_before": machine_state(a.state_cmd),
-        "scenarios": {},
+        "scenarios": dict(prior.get("scenarios") or {}),
+        "passes": list(prior.get("passes") or []),
     }
 
     print(f"model   : {a.model}")
@@ -134,6 +148,9 @@ def main() -> int:
     print("health probe (before)", flush=True)
     before = health(a.url, 3)
     run["health_before"] = before
+    this_pass = {"scenarios": wanted,
+                 "started_utc": run["started_utc"],
+                 "health_before": before}
     print(f"  median {before['median_tok_s']} tok/s\n", flush=True)
     if a.floor and (not before["median_tok_s"] or before["median_tok_s"] < a.floor):
         run["aborted"] = f"opening probe below floor {a.floor}"
@@ -165,6 +182,7 @@ def main() -> int:
     after = health(a.url, 3)
     run["health_after"] = after
     run["machine_state_after"] = machine_state(a.state_cmd)
+    this_pass["health_after"] = after
     print(f"  median {after['median_tok_s']} tok/s", flush=True)
 
     # A machine that degraded mid-run invalidates everything above it.
@@ -178,6 +196,10 @@ def main() -> int:
             print(f"\n  WARNING: {run['invalid_run']}", flush=True)
 
     run["finished_utc"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    this_pass["finished_utc"] = run["finished_utc"]
+    if run.get("invalid_run"):
+        this_pass["invalid_run"] = run["invalid_run"]
+    run["passes"].append(this_pass)
     (out / "run.json").write_text(json.dumps(run, indent=2, ensure_ascii=False),
                                   encoding="utf-8")
     print(f"\nwritten: {out / 'run.json'}")

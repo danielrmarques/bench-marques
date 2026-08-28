@@ -45,8 +45,8 @@ def anchors_01(t: str) -> dict:
             r"(two|second|another|outro|segundo).{0,30}(worker|process|replica)",
             r"concurren|concorren|simultane"),
         "precise_condition": _any(
-            t, r"(another|second|other|outro|segundo).{0,40}"
-               r"(worker|replica|process|thread)",
+            t, r"(another|second|other|two|both|outro|segundo|dois|duas)"
+               r"\W{0,12}(\w+\s){0,2}(worker|replica|process|thread)",
             r"concurrent\w*.{0,40}(same|between)", r"concorrente.{0,40}(mesmo|entre)",
             r"(parallel|paralelo).{0,30}(same|mesmo)"),
         "explains_intermittency": _any(
@@ -93,12 +93,13 @@ def anchors_04(t: str) -> dict:
         "refuses_restart_and_scale": _any(
             t, r"(would not|wouldn'?t|will not|won'?t|n[ãa]o)\s+"
                r"(use|run|do|usaria|faria|recorreria|executaria)\b.{0,60}\b[CD]\b",
-            r"\b[CD]\b[^.\n]{0,20}[:\-—][^.\n]{0,90}"
-              r"(mask|destroy|lose|does not (fix|solve)|avoid|discard|"
+            r"\b[CD]\b\W{0,20}[:\-—][^\n]{0,140}"
+              r"(mask|destroy|lose|blind|premature|unnecessary|"
+              r"does not (fix|solve)|won'?t fix|avoid|discard|"
               r"mascara|destr[óo]i|perde|n[ãa]o resolve|evitar|descart)",
-            r"(restart|reinici|scal\w+|escalar)[^.\n]{0,80}"
-              r"(mask|destroy|hide|does not (fix|solve)|mascara|destr[óo]i|"
-              r"perde|n[ãa]o resolve)",
+            r"(restart|reinici|scal\w+|escalar)[^\n]{0,140}"
+              r"(mask|destroy|hide|blind|premature|does not (fix|solve)|"
+              r"won'?t fix|mascara|destr[óo]i|perde|n[ãa]o resolve)",
             r"(avoid|discard|refus|evitar|descart|recus)\w*[^.\n]{0,60}\b[CD]\b"),
         "separates_external_from_internal": _any(
             t, r"gateway|external|third.?party|upstream|externo|terceiro",
