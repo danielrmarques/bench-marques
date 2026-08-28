@@ -1,16 +1,15 @@
 {
   "model": "ornith-1.5-35b",
-  "started_utc": "2026-08-28T19:11:07+00:00",
+  "started_utc": "2026-08-28T19:36:44+00:00",
   "server": {
     "build_info": "b10665-ca3d5a3e1",
     "model_path": "C:\\Users\\danielmarques\\.cache\\huggingface\\hub\\models--ornith-ai--Ornith-1.5-35B-A3B-GGUF\\snapshots\\fbbaed45c2f0e200276ffa51701a24d45dc7f57e\\Ornith-1.5-35B-Q4_K_M.gguf",
-    "total_slots": 2,
-    "n_ctx_per_slot": 65536
+    "total_slots": 1,
+    "n_ctx_per_slot": 262144
   },
   "machine_state_before": {
     "python": "3.12.3",
-    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
-    "probe": "AC=2 standby=0"
+    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39"
   },
   "scenarios": {
     "decode_base": {
@@ -279,51 +278,43 @@
     "decode_vs_ctx": {
       "points": [
         {
-          "label": "~0.2k",
-          "prompt_tokens": 131,
-          "prefill_tok_s": 159.5,
-          "decode_tok_s": 64.13,
+          "label": "~189",
+          "prompt_tokens": 189,
+          "prefill_tok_s": 203.3,
+          "decode_tok_s": 62.28,
           "relative": 1.0,
-          "wall_s": 3.9
-        },
-        {
-          "label": "~2k",
-          "prompt_tokens": 1059,
-          "prefill_tok_s": 440.9,
-          "decode_tok_s": 62.84,
-          "relative": 0.9798,
-          "wall_s": 5.6
-        },
-        {
-          "label": "~10k",
-          "prompt_tokens": 5235,
-          "prefill_tok_s": 720.8,
-          "decode_tok_s": 61.38,
-          "relative": 0.957,
-          "wall_s": 10.5
+          "wall_s": 4.1
         },
         {
           "label": "~30k",
-          "prompt_tokens": 15675,
-          "prefill_tok_s": 727.7,
-          "decode_tok_s": 58.24,
-          "relative": 0.9081,
-          "wall_s": 25.0
+          "prompt_tokens": 30001,
+          "prefill_tok_s": 646.0,
+          "decode_tok_s": 54.51,
+          "relative": 0.8753,
+          "wall_s": 50.2
         },
         {
-          "label": "~60k",
-          "prompt_tokens": 31335,
-          "prefill_tok_s": 641.3,
-          "decode_tok_s": 54.43,
-          "relative": 0.8486,
-          "wall_s": 52.6
+          "label": "~128k",
+          "prompt_tokens": 128021,
+          "prefill_tok_s": 335.2,
+          "decode_tok_s": 38.55,
+          "relative": 0.6189,
+          "wall_s": 387.3
+        },
+        {
+          "label": "~250k",
+          "prompt_tokens": 249995,
+          "prefill_tok_s": 208.7,
+          "decode_tok_s": 28.34,
+          "relative": 0.4551,
+          "wall_s": 1205.1
         }
       ],
-      "baseline_tok_s": 64.13,
-      "max_drop_pct": 15.1,
-      "worst_at": "~60k",
+      "baseline_tok_s": 62.28,
+      "max_drop_pct": 54.5,
+      "worst_at": "~250k",
       "context_sensitive": true,
-      "elapsed_s": 97.6
+      "elapsed_s": 1646.7
     },
     "slot_eviction": {
       "blocks": 120,
@@ -410,29 +401,51 @@
         "median_tok_s": 63.25
       },
       "finished_utc": "2026-08-28T19:13:39+00:00"
+    },
+    {
+      "scenarios": [
+        "decode_vs_ctx"
+      ],
+      "started_utc": "2026-08-28T19:36:44+00:00",
+      "health_before": {
+        "probes": [
+          66.49,
+          66.28,
+          64.39
+        ],
+        "median_tok_s": 66.28
+      },
+      "health_after": {
+        "probes": [
+          61.92,
+          62.12,
+          62.04
+        ],
+        "median_tok_s": 62.04
+      },
+      "finished_utc": "2026-08-28T20:04:33+00:00"
     }
   ],
   "health_before": {
     "probes": [
-      66.77,
-      66.67,
-      66.06
+      66.49,
+      66.28,
+      64.39
     ],
-    "median_tok_s": 66.67
+    "median_tok_s": 66.28
   },
   "health_after": {
     "probes": [
-      66.58,
-      62.48,
-      63.25
+      61.92,
+      62.12,
+      62.04
     ],
-    "median_tok_s": 63.25
+    "median_tok_s": 62.04
   },
   "machine_state_after": {
     "python": "3.12.3",
-    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
-    "probe": "AC=2 standby=0"
+    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39"
   },
-  "health_drift": 0.949,
-  "finished_utc": "2026-08-28T19:13:39+00:00"
+  "health_drift": 0.936,
+  "finished_utc": "2026-08-28T20:04:33+00:00"
 }

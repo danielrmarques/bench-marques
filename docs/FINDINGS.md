@@ -231,6 +231,35 @@ old warning came from an earlier build and did not reproduce. Raw answer:
 Its verified weakness is different: long planning answers lose arithmetic
 coherence, as task 05 shows above.
 
+#### It really does reach 256k, and the limit is prefill, not decode
+
+`ctx_train` is 262144 and the model works end to end at that size, served with
+one slot at `-c 262144`.
+
+| prompt | decode | vs base | prefill | wall clock |
+|---|---|---|---|---|
+| 189 | 62.28 | 100% | 203.3 | 4.1 s |
+| 30,001 | 54.51 | 88% | 646.0 | 50.2 s |
+| 128,021 | 38.55 | 62% | 335.2 | **6.5 min** |
+| 249,995 | 28.34 | 46% | 208.7 | **20.1 min** |
+
+Even at 250k it decodes at 28.34 tok/s — still faster than the dense model on a
+*short* prompt. What breaks is the cost of entry: prefill degrades as well
+(646 → 335 → 209 tok/s), so a 250k first turn is twenty minutes before the
+first token appears.
+
+The knee sits between 30k and 128k. Operationally: comfortable to ~30k, viable
+to 128k when the context is reused across turns, and above that the entry cost
+dominates whatever the extra context buys. Retrieving the right span beats
+pushing everything into the window.
+
+**Resident memory cannot measure KV on this machine.** It stayed at 23.37 GB
+from the 189-token point through the 250k one, while the arithmetic predicts
+~11.7 GB of KV at 250k (41 layers x 2 KV heads x 512 values ≈ 44 KB/token).
+Unified-memory allocations do not appear in `WorkingSet64`. This is the second
+time resident total misled a measurement here -- the first was the PLE offload,
+where an unchanged total was wrongly read as the flag failing to bind.
+
 ### The dense model holds its speed under context; Flash-Next does not
 
 This is the finding that decides between them for an agent workload, which

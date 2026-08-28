@@ -72,7 +72,9 @@ def health(url: str, n: int = 3) -> dict:
 SPEED = {
     "decode_base": lambda url, a: health(url, 3),
     "prefill_vs_ctx": lambda url, a: _prefill_ctx.run(url),
-    "decode_vs_ctx": lambda url, a: _decode_ctx.run(url),
+    "decode_vs_ctx": lambda url, a: _decode_ctx.run(
+        url, targets=[(_decode_ctx.blocks_for(int(t)), f"~{int(t)//1000}k")
+                      for t in a.ctx_targets.split(",") if t.strip()] or None),
     "slot_eviction": lambda url, a: _slot_eviction.run(url, a.blocks),
     "request_toll": lambda url, a: _request_toll.run(url),
     "kv_persistence": lambda url, a: _slot_cache.run(url, a.blocks),
@@ -90,6 +92,9 @@ def _parse():
     ap.add_argument("--tasks", default="", help="comma-separated, e.g. 01,04")
     ap.add_argument("--max-tokens", type=int, default=2048)
     ap.add_argument("--blocks", type=int, default=90)
+    ap.add_argument("--ctx-targets", default="",
+                    help="comma-separated prompt sizes in tokens for "
+                         "decode_vs_ctx, e.g. 200,30000,128000,250000")
     ap.add_argument("--state-cmd", default="",
                     help="shell command whose output records machine state")
     ap.add_argument("--floor", type=float, default=0.0,

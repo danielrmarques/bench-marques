@@ -19,6 +19,16 @@ from _http import BLOCK, completion
 TARGETS = [(2, "~0.2k"), (18, "~2k"), (90, "~10k"), (270, "~30k"), (540, "~60k")]
 
 
+def blocks_for(tokens: int) -> int:
+    """Filler blocks needed to reach roughly `tokens` of prompt.
+
+    Measured at ~58 tokens per block on this filler; the label is corrected
+    afterwards from what the server actually reports, so an imprecise estimate
+    here costs nothing.
+    """
+    return max(1, round(tokens / 58))
+
+
 def run(base: str, n_predict: int = 200, targets=None) -> dict:
     points, baseline = [], None
     for blocks, label in (targets or TARGETS):
@@ -31,6 +41,9 @@ def run(base: str, n_predict: int = 200, targets=None) -> dict:
         if baseline is None:
             baseline = r["decode_tok_s"]
         rel = r["decode_tok_s"] / baseline if baseline else 0
+        # label from what was actually sent, not from the estimate
+        label = f"~{r['prompt_tokens']/1000:.0f}k" if r["prompt_tokens"] >= 1000 \
+            else f"~{r['prompt_tokens']}"
         points.append({"label": label, "prompt_tokens": r["prompt_tokens"],
                        "prefill_tok_s": round(r["prefill_tok_s"], 1),
                        "decode_tok_s": round(r["decode_tok_s"], 2),
