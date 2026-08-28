@@ -150,9 +150,10 @@ sweeps:
 # The audit. Written down so it does not depend on anyone remembering it.
 # State as of 2026-08-28, before any run on a healthy machine.
 # ---------------------------------------------------------------------------
+# Status after the 2026-08-28 run on a healthy machine.
 pending:
   - id: revalidate_dense_on_current_build
-    status: PARTIAL
+    status: DONE 2026-08-28 -- n=3 held; margin over n=2 widened to 12.7%
     detail: a single decode number exists on the current build (23.79 tok/s),
       but the n-sweep behind the n=3 choice, the acceptance rate and the health
       floor were all measured on the previous one
@@ -160,31 +161,33 @@ pending:
     blocking: true
 
   - id: capability_of_flash_next
-    status: NOT DONE
+    status: DONE 2026-08-28 -- 100% objective, against 96.4% for the dense model
     detail: its speed is fully measured and it loses on both axes, but no
       capability battery has ever been run on it, so the quality question it
       was downloaded to answer is still open
     covered_by: capability
 
   - id: decode_vs_ctx_control_on_dense
-    status: NOT DONE
+    status: DONE 2026-08-28 -- dense holds 95% at 30k against Flash-Next 47%
     detail: Flash-Next drops 52% at 30k. Without the same curve on the dense
       model the drop cannot be attributed to the model rather than to Vulkan.
     covered_by: decode_vs_ctx
     decides: spec_sweep of the ROCm backend
 
   - id: kv_persistence
-    status: NOT DONE
+    status: DONE 2026-08-28 -- restore repopulates 6969 tokens in 0.16s and the
+      next completion re-prefills all of them; the KV is NOT reused
     covered_by: kv_persistence
 
   - id: speculation_knobs
-    status: NOT DONE
+    status: DONE 2026-08-28 -- p-min 0.6 costs 15%, n-min 2 is indifferent
     detail: --spec-draft-p-min and --spec-draft-n-min have never been touched;
       both default to 0
     covered_by: sweeps/qwen3.8-27b-q4.yaml
 
   - id: rocm_backend
-    status: BLOCKED
+    status: DROPPED 2026-08-28 -- decode does not fall off on the dense model,
+      so the condition that would justify the switch never triggered
     detail: conditional on decode_vs_ctx_control_on_dense. Switching backends
       invalidates the entire calibration, so it needs a proven gain first.
 
@@ -198,3 +201,20 @@ recording:
     - prefill and decode reported separately, each with its context size
   why: a number without this is not comparable, which is the problem this
        repository exists to fix
+
+# Opened by the 2026-08-28 run.
+open_questions:
+  - id: capability_in_portuguese
+    why: the 96.4% vs 100% gap rests on ONE anchor, on ONE task, in ONE run,
+      and the operator's real usage is in Portuguese, where a model's score is
+      not the same. Too thin to decide on.
+    covered_by: capability --lang pt-BR
+
+  - id: ornith_capability
+    why: measured at 61.8 tok/s, 2.8x the dense model, but never put through
+      the capability battery
+
+  - id: health_floor
+    why: the healthy reference is now 23.27 tok/s, so the coherent floor is
+      15.5 rather than the 14.0 in use. At 14.0 a machine degraded 38% still
+      passes the gate. Awaiting the operator's decision.

@@ -29,6 +29,7 @@ from pathlib import Path
 import _capability
 import _decode_ctx
 import _prefill_ctx
+import _lock
 import _probe
 import _request_toll
 import _slot_eviction
@@ -80,7 +81,7 @@ SPEED = {
 }
 
 
-def main() -> int:
+def _parse():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", required=True)
     ap.add_argument("--model", required=True, help="model id used as the folder name")
@@ -95,6 +96,10 @@ def main() -> int:
                     help="abort if the opening health probe is below this tok/s")
     ap.add_argument("--out", default="")
     a = ap.parse_args()
+    return a
+
+
+def _main(a) -> int:
     a.tasks = [t.strip() for t in a.tasks.split(",") if t.strip()]
 
     wanted = [s.strip() for s in a.scenarios.split(",") if s.strip()]
@@ -205,6 +210,17 @@ def main() -> int:
     print(f"\nwritten: {out / 'run.json'}")
     return 0
 
+
+
+
+def main() -> int:
+    a = _parse()
+    try:
+        with _lock.Measuring(f"runner {a.model}: {a.scenarios}"):
+            return _main(a)
+    except _lock.Busy as e:
+        print(f"REFUSING: {e}", file=sys.stderr)
+        return 3
 
 if __name__ == "__main__":
     raise SystemExit(main())

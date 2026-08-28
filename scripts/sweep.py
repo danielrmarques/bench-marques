@@ -27,6 +27,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import _lock
 import _probe
 import _server
 
@@ -53,7 +54,7 @@ def probe_median(url: str, n: int) -> tuple[float | None, list]:
     return (round(statistics.median(ok), 2) if ok else None), vals
 
 
-def main() -> int:
+def _parse():
     ap = argparse.ArgumentParser()
     ap.add_argument("--variants", required=True)
     ap.add_argument("--url", required=True)
@@ -67,8 +68,12 @@ def main() -> int:
     ap.add_argument("--floor", type=float, default=0.0)
     ap.add_argument("--out", default="")
     a = ap.parse_args()
+    return a
 
-    spec = load_variants(Path(a.variants))
+
+def _main(a) -> int:
+
+    spec = load_variants(Path(a.variants)) or {}
     variants = spec.get("variants") or []
     if not variants:
         print("no variants defined", file=sys.stderr)
@@ -177,6 +182,17 @@ def main() -> int:
     print(f"\nwritten: {out / 'sweep.json'}")
     return 0
 
+
+
+
+def main() -> int:
+    a = _parse()
+    try:
+        with _lock.Measuring(f"sweep {a.model}"):
+            return _main(a)
+    except _lock.Busy as e:
+        print(f"REFUSING: {e}", file=sys.stderr)
+        return 3
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -23,7 +23,11 @@ def run(base: str, blocks: int = 90) -> dict:
     out: dict = {"blocks": blocks}
 
     # 1. cold prefill -- what turn 1 of a fresh session actually costs
-    cold = completion(base, prompt, n_predict=4, cache_prompt=True)
+    # Everything here is pinned to slot 0: this scenario tests THAT slot's
+    # persisted state, and letting the server route freely turns a restore into
+    # an accidental cold prefill on the other slot -- which is exactly how the
+    # first run of this scenario produced a false "not worth it".
+    cold = completion(base, prompt, n_predict=4, cache_prompt=True, id_slot=0)
     out["cold_prompt_tokens"] = cold["prompt_tokens"]
     out["cold_prefill_s"] = round(cold["prefill_s"], 2)
 
@@ -41,19 +45,50 @@ def run(base: str, blocks: int = 90) -> dict:
         post(f"{base}/slots/0?action=erase", {})
     except Exception:
         completion(base, "an entirely unrelated subject", n_predict=4,
-                   cache_prompt=True)
+                   cache_prompt=True, id_slot=0)
+
+    # 3b. THE CONTROL, and it is not optional. Measure cold again, after the
+    # erase but BEFORE the restore. Without it, "restoring does not help" and
+    # "erasing does not erase" produce identical numbers, and the first version
+    # of this scenario could not tell them apart.
+    control = completion(base, prompt, n_predict=4, cache_prompt=True, id_slot=0)
+    out["control_prompt_tokens"] = control["prompt_tokens"]
+    out["control_prefill_s"] = round(control["prefill_s"], 2)
+    out["erase_works"] = control["prompt_tokens"] >= cold["prompt_tokens"] * 0.9
+    try:
+        post(f"{base}/slots/0?action=erase", {})
+    except Exception:
+        pass
 
     # 4. restore, then 5. re-issue the same prompt
-    _, restore_s = post(f"{base}/slots/0?action=restore", {"filename": SLOT_FILE})
-    warm = completion(base, prompt, n_predict=4, cache_prompt=True)
+    restored, restore_s = post(f"{base}/slots/0?action=restore",
+                               {"filename": SLOT_FILE})
+    warm = completion(base, prompt, n_predict=4, cache_prompt=True, id_slot=0)
     out["restore_s"] = round(restore_s, 2)
+    # The server reports how many tokens it actually restored. Without this,
+    # a restore that silently returns nothing looks identical to one that
+    # worked and simply did not help.
+    out["restored_tokens"] = int((restored or {}).get("n_restored") or 0)
     out["reprocessed_tokens"] = warm["prompt_tokens"]
     out["resume_prefill_s"] = round(warm["prefill_s"], 2)
 
     total = restore_s + warm["prefill_s"]
     out["restore_total_s"] = round(total, 2)
-    out["speedup"] = round(cold["prefill_s"] / total, 2) if total else None
-    out["worth_it"] = bool(total < cold["prefill_s"] * 0.5)
+    ref = out["control_prefill_s"]          # compare against the CONTROL, which
+                                            # is a genuine cold prefill on this
+                                            # very slot, not against step 1
+    out["speedup"] = round(ref / total, 2) if total else None
+    out["worth_it"] = bool(total < ref * 0.5)
+    # The server can report a successful restore and still re-prefill everything.
+    # Say so explicitly rather than letting a 1.0x speedup imply the feature is
+    # merely unhelpful.
+    out["restore_reported_ok"] = out["restored_tokens"] > 0
+    out["reuse_observed"] = warm["prompt_tokens"] < control["prompt_tokens"] * 0.5
+    if out["restore_reported_ok"] and not out["reuse_observed"]:
+        out["verdict"] = (
+            "restore reports success and is fast, but a completion on the "
+            "restored slot re-prefills the whole prompt: the KV is repopulated "
+            "and NOT reused")
     return out
 
 

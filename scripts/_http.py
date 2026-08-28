@@ -32,15 +32,22 @@ def post(url: str, body: dict | None = None, timeout: int = 2400) -> tuple[dict,
 
 
 def completion(base: str, prompt: str, n_predict: int = 200,
-               cache_prompt: bool = False, timeout: int = 2400) -> dict:
+               cache_prompt: bool = False, timeout: int = 2400,
+               id_slot: int | None = None) -> dict:
     """One /completion call, returning the server's own timings plus wall time.
 
     cache_prompt defaults to False so a measurement never silently inherits
     prefill from the previous one -- that mistake makes a slow model look fast.
     """
-    d, wall = post(base.rstrip("/") + "/completion",
-                   {"prompt": prompt, "n_predict": n_predict, "temperature": 0,
-                    "seed": 42, "cache_prompt": cache_prompt}, timeout)
+    body = {"prompt": prompt, "n_predict": n_predict, "temperature": 0,
+            "seed": 42, "cache_prompt": cache_prompt}
+    # Pinning the slot matters wherever a specific slot's state is under test:
+    # with --parallel 2 the server picks a slot by prefix similarity, so a
+    # request can land on the slot that was NOT the one just restored, and the
+    # measurement silently becomes "cold prefill" again.
+    if id_slot is not None:
+        body["id_slot"] = id_slot
+    d, wall = post(base.rstrip("/") + "/completion", body, timeout)
     t = d.get("timings") or {}
     return {
         "prompt_tokens": int(t.get("prompt_n") or 0),

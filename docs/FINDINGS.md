@@ -126,23 +126,127 @@ Decode cannot improve: the NPU shares the same LPDDR5X, and we are already at
 
 ## Models
 
-| model | active | weights | decode | prefill @18k |
-|---|---|---|---|---|
-| Qwen3.8-27B Q4 (MTP n=3) | 27B | 16.4 GB | **23.8** | ~150 |
-| Qwen3.8-Flash-Next IQ4_XS | 6B | 87.3 GB | 21.5 | 125 |
-| Ornith-1.5-35B (no drafter) | 3B | 20.2 GB | 61.8 | 398 |
+Head to head, both measured on **2026-08-28**, build b10665, same session, on a
+machine on AC with zero standby cycles since boot.
 
-### Flash-Next decode falls off with context
-
-| context | decode | vs base |
+| | Qwen3.8-27B Q4 | Flash-Next IQ4_XS |
 |---|---|---|
-| 149 | 15.48 | 100% |
-| 1,205 | 11.08 | 72% |
-| 5,957 | 9.32 | 60% |
-| 17,837 | **7.43** | **48%** |
+| decode, base | **22.41** | 20.02 |
+| prefill @1k | 99.0 | **133.3** |
+| prefill @8k | 159.8 | **166.2** |
+| prefill @18k | **162.9** | 145.8 |
+| decode @10k (vs own base) | **99%** | 62% |
+| decode @30k | **95%** | 47% |
+| decode @60k | **87%** | 37% |
+| fixed toll per request | 2.13 s | **1.70 s** |
+| resident memory | **23.2 GB** | 91.0 GB |
+| objective capability | 96.4% | **100%** |
 
-**The control run on Qwen is still missing** — without it we cannot say whether
-this is the model or the Vulkan backend.
+Ornith-1.5-35B (3B active, 20.2 GB) measured 61.8 decode and 398 prefill in an
+earlier session; it has never been through the capability battery.
+
+### The dense model holds its speed under context; Flash-Next does not
+
+This is the finding that decides between them for an agent workload, which
+lives at 29–34k. At 30k the dense model is still at 95% of its own base while
+Flash-Next is at 47%. Flash-Next's advantage in short prefill never materializes
+in a loop that accumulates context.
+
+It also settles the **ROCm question**, which was conditional on decode falling
+off with context. It does not fall off on the dense model, so switching backends
+would gain nothing and would invalidate the entire calibration.
+
+**Caveat, from running it twice:** the 60k point moved between runs, 17.0% and
+12.8%, straddling the 15% threshold the scenario uses for its automatic verdict.
+The conclusion above does not rest on it — at 30k both runs agree, and the gap
+against Flash-Next is far too large to be noise. Treat the automatic
+`context_sensitive` flag at 60k as indicative, not decisive.
+
+### The drafter setting survived the build change
+
+Everything had been calibrated on b10588. Re-measured on b10665:
+
+| variant | decode | vs baseline |
+|---|---|---|
+| **MTP n=3** | **23.27** | baseline |
+| MTP n=3 + `--spec-draft-n-min 2` | 23.19 | neutral |
+| MTP n=2 | 20.65 | 0.89 |
+| MTP n=3 + `--spec-draft-p-min 0.6` | 19.83 | **0.85 — refuted** |
+| MTP n=4 | 17.78 | 0.76 |
+| no drafter | 11.96 | 0.51 |
+
+n=3 remains optimal and its margin over n=2 widened from 4% to 12.7%. The
+drafter is worth **1.95×**, not the 1.85× recorded on the old build, and base
+decode rose 7.8% on the binary change alone.
+
+Both never-tested speculation knobs are now settled: `--spec-draft-p-min 0.6`
+costs 15%, because filtering drafts by confidence loses more acceptance than it
+saves in verification; `--spec-draft-n-min 2` is indifferent.
+
+n=4 is *unstable* as well as slow — its three probes spread 36% (15.16 / 20.66 /
+17.78). The median is the right statistic, but the spread is worth knowing.
+
+### Moving the per-layer embedding table to CPU does not help — refuted
+
+Flash-Next reads ~9.5 GB per token against the ~6 its active parameters justify,
+and the gap is the hash-addressed PLE table. Offloading it was the one
+hypothesis with a mechanism behind it.
+
+The flag binds — high-verbosity logging shows it plainly:
+
+```
+tensor per_layer_token_embd.weight (27465 MiB iq4_nl) buffer type overridden to CPU
+```
+
+The table is 26.8 GB and it moved. It cost **2%**. The reason is unified memory:
+the CPU and Vulkan buffers are the same LPDDR5X at the same 205 GB/s, so
+relocating a tensor between them changes no bandwidth and only adds a device
+boundary.
+
+The acceptance criterion written before the run — "memory should drop" — was
+wrong for this architecture, not the flag. On unified memory, resident total
+cannot distinguish a bound override from an unbound one.
+
+Nothing else in the sweep beat baseline either: `ngram-mod` and `-b 512 -ub 64`
+both landed at 102%, inside noise.
+
+### `--slot-save-path` restores KV that is never reused
+
+The one scenario that had never been run. The result is not "not worth it" — it
+is a feature that reports success and does not deliver the effect.
+
+| step | result |
+|---|---|
+| cold prefill after erase | 6,966 tok / **45.2 s** |
+| save | 6,969 tokens, 243 MB |
+| erase, then cold again (**the control**) | 6,966 tok / **45.4 s** |
+| restore | **6,969 tokens in 0.16 s** |
+| completion on the restored slot | 6,966 tok / **45.3 s** |
+
+The control is what makes this readable. Without a cold measurement taken after
+the erase and before the restore, "restoring does not help" and "erasing does
+not erase" produce identical numbers. Three cold prefills at 45.2 / 45.4 / 45.3
+also show the reference is reproducible.
+
+So: the erase erases, the restore genuinely repopulates 6,969 tokens in 160 ms,
+and the next completion re-prefills all of it anyway. **The KV is repopulated
+and not reused.**
+
+Consequence: the local answer to LMCache does not exist yet. The argument for
+not changing stacks was that llama.cpp already persists KV — it persists it, it
+does not reuse it. The 45 s first-turn cost stands, and `-sps 0.6` remains the
+only defence, protecting the in-memory KV, which is a different problem.
+
+Scope: build b10665, `--parallel 2`, this model. The control rules out the
+alternative explanations on our side, but this could be a build bug or a misuse
+of the intended flow.
+
+Two harness defects were found producing this measurement, both of which had
+made an earlier version report a confident wrong answer. Requests were not
+pinned to a slot, so with two slots the completion after the restore landed on
+the *other* slot and re-prefilled by construction; and the "cold" reference was
+taken on a slot left warm by the previous run, once reporting an 8.54 s cold
+prefill over 822 tokens.
 
 ### Models evaluated and rejected without downloading
 
