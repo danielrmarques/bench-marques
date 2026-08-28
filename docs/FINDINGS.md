@@ -202,8 +202,34 @@ machine on AC with zero standby cycles since boot.
 | resident memory | **23.2 GB** | 91.0 GB |
 | objective capability | 96.4% | **100%** |
 
-Ornith-1.5-35B (3B active, 20.2 GB) measured 61.8 decode and 398 prefill in an
-earlier session; it has never been through the capability battery.
+### Ornith holds its speed under context, and it is the fastest by a wide margin
+
+| decode (tok/s) | ~0.2k | ~10k | **~30k** | ~60k | retention |
+|---|---|---|---|---|---|
+| **Ornith 35B** (3B active) | 64.13 | 61.38 | **58.24** | 54.43 | 85% |
+| Qwen3.8-27B | 28.66 | 28.37 | 27.19 | 24.97 | 87% |
+| Flash-Next | 20.64 | 12.77 | 9.76 | 7.60 | 37% |
+
+At 30k, where an agent workload lives, Ornith delivers **2.1x** the dense
+model. Prefill at 18k is 741.6 tok/s against 162.9 — **4.6x** — and it shows up
+where it is felt: the same 6,966-token first turn costs **9.4 s** on Ornith
+against ~45 s on the other two.
+
+It also has the smallest footprint of the three at 20.2 GB, and it needs no
+drafter (MTP measured at 0.72x, net-negative), so its speed does not depend on
+draft acceptance and therefore does not vary with how predictable the content
+is.
+
+**A recorded warning was revoked by this run.** The previous configuration said
+Ornith should be avoided for incident triage because it "opens with the useless
+command 3 out of 3". Measured on b10665 it opens with `pg_stat_statements`,
+concludes "tail, not capacity", explicitly rules out capacity, deploys and
+exceptions, and orders its commands to isolate one dependency at a time. The
+old warning came from an earlier build and did not reproduce. Raw answer:
+`results/2026-08-28/ornith-1.5-35b/raw/capability-en-04.txt`.
+
+Its verified weakness is different: long planning answers lose arithmetic
+coherence, as task 05 shows above.
 
 ### The dense model holds its speed under context; Flash-Next does not
 
