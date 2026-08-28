@@ -1,0 +1,4 @@
+results/**/raw/
+*.log
+.gguf-cache.json
+__pycache__/
