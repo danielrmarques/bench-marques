@@ -47,8 +47,35 @@ hash-addressed PLE table does not show up in the active-parameter count.
 scripts/       portable measurement tooling
 tasks/         capability evaluation scenarios (English)
 tasks/pt-BR/   the same scenarios in Portuguese
-results/       raw measurements, one folder per run
+dataset/       the dataset card published to Hugging Face
+space/         the static viewer published to Hugging Face
 docs/          method, pitfalls, and the record of what was refuted
+```
+
+### Where the results live
+
+**The measurements are not in this repository.** They live in a Hugging Face
+dataset, which is their single source of truth:
+
+| | |
+|---|---|
+| **Data** | [danielrmarques/bench-marques](https://huggingface.co/datasets/danielrmarques/bench-marques) — flat `measurements.jsonl`, the full nested records, and **the models' raw answers** |
+| **Charts** | [the viewer](https://huggingface.co/spaces/danielrmarques/bench-marques) — static, fetches the dataset live, keeps no copy |
+| **Code** | this repository |
+
+Each artifact sits where its tooling is: code gets pull requests and CI, data
+gets a viewer and `load_dataset`. Keeping a second copy of the numbers here
+would have them diverge within a fortnight, so `results/` is gitignored — the
+harness writes there locally and `scripts/publish_dataset.py` pushes it.
+
+The raw answers are published deliberately. Three of the five capability tasks
+are scored by anchors that detect whether a concept appeared, and a score you
+cannot re-derive is a number you have to trust — so the text that produced every
+score ships with it.
+
+```python
+from datasets import load_dataset
+ds = load_dataset("danielrmarques/bench-marques", split="train")
 ```
 
 The scenarios ship in two languages because a model's score is not
@@ -103,8 +130,8 @@ python3 scripts/sweep.py --variants sweeps/qwen3.8-27b-q4.yaml \
   --expect Qwen3.8-27B
 ```
 
-Both write to `results/<date>/<model>/`, keeping the raw answers alongside the
-scores. `--floor` aborts before wasting an hour if the opening health probe is
+Both write to `results/<date>/<model>/` locally, keeping the raw answers
+alongside the scores; `scripts/publish_dataset.py` pushes that to the dataset. `--floor` aborts before wasting an hour if the opening health probe is
 below the machine's known-good threshold.
 
 The harness enforces the things that are easy to promise and easy to forget:

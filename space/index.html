@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bench-marques — local LLM inference on Strix Halo</title>
+<style>
+  :root {
+    color-scheme: light;
+    --surface-0: #f6f6f4;
+    --surface-1: #fcfcfb;
+    --border:    #e4e3df;
+    --grid:      #eceae5;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted:     #7a7873;
+    --series-1: #2a78d6;
+    --series-2: #eb6834;
+    --series-3: #1baf7a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --surface-0: #121211;
+      --surface-1: #1a1a19;
+      --border:    #33322f;
+      --grid:      #2a2926;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted:     #8f8e86;
+      --series-1: #3987e5;
+      --series-2: #d95926;
+      --series-3: #199e70;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-0: #121211;
+    --surface-1: #1a1a19;
+    --border:    #33322f;
+    --grid:      #2a2926;
+    --text-primary:   #ffffff;
+    --text-secondary: #c3c2b7;
+    --text-muted:     #8f8e86;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--surface-0); color: var(--text-primary);
+    font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 20px 72px; }
+  header { margin-bottom: 32px; }
+  h1 { font-size: 27px; margin: 0 0 6px; letter-spacing: -0.015em; }
+  .sub { color: var(--text-secondary); margin: 0 0 14px; max-width: 68ch; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12.5px;
+          color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .meta b { color: var(--text-secondary); font-weight: 600; }
+  section { background: var(--surface-1); border: 1px solid var(--border);
+            border-radius: 12px; padding: 22px 24px 20px; margin-bottom: 22px; }
+  h2 { font-size: 17px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .lede { color: var(--text-secondary); font-size: 13.5px; margin: 0 0 18px; max-width: 74ch; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 12px;
+            font-size: 12.5px; color: var(--text-secondary); }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .chart { width: 100%; overflow-x: auto; }
+  svg { display: block; max-width: 100%; height: auto; }
+  .grid-line { stroke: var(--grid); stroke-width: 1; }
+  .axis-line { stroke: var(--border); stroke-width: 1; }
+  .tick { fill: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .axis-title { fill: var(--text-secondary); font-size: 11.5px; }
+  .dlabel { font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .hit { fill: transparent; cursor: crosshair; }
+  .cross { stroke: var(--text-muted); stroke-width: 1; opacity: 0; }
+  .tip { position: fixed; pointer-events: none; opacity: 0; transition: opacity .1s;
+         background: var(--surface-1); border: 1px solid var(--border);
+         border-radius: 8px; padding: 9px 11px; font-size: 12.5px;
+         box-shadow: 0 6px 22px rgba(0,0,0,.16); z-index: 20; min-width: 168px; }
+  .tip h4 { margin: 0 0 6px; font-size: 12px; color: var(--text-secondary); font-weight: 600; }
+  .tip .row { display: flex; align-items: center; gap: 7px; justify-content: space-between;
+              font-variant-numeric: tabular-nums; }
+  .tip .row span { display: inline-flex; align-items: center; gap: 7px; }
+  .tip .row b { font-weight: 600; }
+  details { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+  summary { cursor: pointer; font-size: 12.5px; color: var(--text-secondary); }
+  table { border-collapse: collapse; width: 100%; margin-top: 12px; font-size: 13px;
+          font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+  .note { font-size: 12.5px; color: var(--text-secondary); background: var(--surface-0);
+          border-left: 2px solid var(--border); padding: 10px 14px; margin: 16px 0 0;
+          border-radius: 0 6px 6px 0; }
+  .note b { color: var(--text-primary); }
+  .err { color: var(--text-primary); background: var(--surface-0); padding: 18px;
+         border-radius: 8px; border: 1px solid var(--border); font-size: 13.5px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;
+         background: var(--surface-0); padding: 1px 5px; border-radius: 4px; }
+  footer { color: var(--text-muted); font-size: 12.5px; margin-top: 30px; }
+  a { color: var(--series-1); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>bench-marques</h1>
+  <p class="sub">Local LLM inference measured on one machine, with the method
+  written down and the refutations kept. Every number below was produced on an
+  AMD Ryzen AI MAX+ 395 (Radeon 8060S, 128&nbsp;GB unified LPDDR5X) running
+  llama.cpp on the Vulkan backend, on AC power with zero standby cycles since
+  boot.</p>
+  <div class="meta" id="meta"></div>
+</header>
+<div id="app"><section><div class="err">Loading results…</div></section></div>
+<footer>
+  Data is fetched live from the
+  <a href="https://huggingface.co/datasets/danielrmarques/bench-marques">dataset</a>,
+  which is the source of truth. The harness that produced it lives at
+  <a href="https://github.com/danielrmarques/bench-marques">github.com/danielrmarques/bench-marques</a>.
+  This page is a window onto the data, never a copy. MIT licensed.
+</footer>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+// The dataset is the source of truth for results; this page is a window onto
+// it. The code repository holds the harness and the notes, and deliberately
+// does not carry a second copy of these numbers.
+const DS = "danielrmarques/bench-marques";
+const RAW = `https://huggingface.co/datasets/${DS}/resolve/main/`;
+const COLORS = ["var(--series-1)","var(--series-2)","var(--series-3)"];
+const NAMES = {
+  "qwen3.8-27b-q4": "Qwen3.8-27B Q4 (dense)",
+  "qwen3.8-flash-next": "Flash-Next IQ4_XS",
+  "ornith-1.5-35b": "Ornith-1.5-35B (MoE 3B)",
+};
+const ORDER = ["qwen3.8-27b-q4","qwen3.8-flash-next","ornith-1.5-35b"];
+const tip = document.getElementById("tip");
+const fmt = n => n >= 1000 ? (n/1000).toFixed(n >= 100000 ? 0 : 1) + "k" : String(n);
+
+async function main() {
+  let idx, runs;
+  try {
+    idx = await (await fetch(RAW + "index.json", {cache: "no-store"})).json();
+    runs = {};
+    for (const r of idx.runs) {
+      const d = await (await fetch(RAW + "runs/" + r.run, {cache: "no-store"})).json();
+      runs[r.model] = {meta: r, data: d};
+      if (r.sweep) runs[r.model].sweep =
+        await (await fetch(RAW + "runs/" + r.sweep, {cache: "no-store"})).json();
+    }
+  } catch (e) {
+    document.getElementById("app").innerHTML =
+      `<section><div class="err"><b>Could not load results.</b><br><br>
+       The viewer reads them live from the dataset at
+       <code>${DS}</code>. If it has not been published yet, this is
+       expected — nothing is cached or duplicated in this page on purpose,
+       so it shows the dataset or it shows nothing.
+       <br><br><small>${e}</small></div></section>`;
+    return;
+  }
+  const models = ORDER.filter(m => runs[m]);
+  const build = (runs[models[0]].data.server || {}).build_info || "?";
+  document.getElementById("meta").innerHTML =
+    `<div><b>build</b> ${build}</div><div><b>backend</b> Vulkan</div>
+     <div><b>measured</b> ${idx.runs[0].date}</div>
+     <div><b>models</b> ${models.length}</div>`;
+
+  const app = document.getElementById("app");
+  app.innerHTML = "";
+  app.appendChild(decodeSection(runs, models));
+  app.appendChild(prefillSection(runs, models));
+  app.appendChild(summarySection(runs, models));
+  app.appendChild(capabilitySection(runs, models));
+  const sw = sweepSection(runs);
+  if (sw) app.appendChild(sw);
+}
+
+function el(html) { const t = document.createElement("template");
+  t.innerHTML = html.trim(); return t.content.firstElementChild; }
+
+function legend(models) {
+  return `<div class="legend">` + models.map((m,i) =>
+    `<span><i class="dot" style="background:${COLORS[i]}"></i>${NAMES[m]||m}</span>`
+  ).join("") + `</div>`;
+}
+
+/* ---- line chart on a log-x scale; context spans three orders of magnitude ---- */
+function lineChart(series, opts) {
+  const W = 1000, H = 380, ML = 60, MR = 128, MT = 18, MB = 48;
+  const pw = W - ML - MR, ph = H - MT - MB;
+  const xs = series.flatMap(s => s.points.map(p => p.x)).filter(x => x > 0);
+  const ys = series.flatMap(s => s.points.map(p => p.y));
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const y1 = Math.max(...ys) * 1.08;
+  const lx = v => ML + (Math.log10(Math.max(v, x0)) - Math.log10(x0)) /
+                       (Math.log10(x1) - Math.log10(x0)) * pw;
+  const ly = v => MT + ph - (v / y1) * ph;
+
+  const yticks = [];
+  const step = y1 > 60 ? 20 : y1 > 30 ? 10 : 5;
+  for (let v = 0; v <= y1; v += step) yticks.push(v);
+  const xticks = [100, 1000, 10000, 100000, 250000].filter(v => v >= x0*0.9 && v <= x1*1.15);
+
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${opts.aria}">`;
+  yticks.forEach(v => { svg +=
+    `<line class="grid-line" x1="${ML}" x2="${ML+pw}" y1="${ly(v)}" y2="${ly(v)}"/>
+     <text class="tick" x="${ML-10}" y="${ly(v)+4}" text-anchor="end">${v}</text>`; });
+  xticks.forEach(v => { svg +=
+    `<text class="tick" x="${lx(v)}" y="${MT+ph+20}" text-anchor="middle">${fmt(v)}</text>`; });
+  svg += `<line class="axis-line" x1="${ML}" x2="${ML+pw}" y1="${MT+ph}" y2="${MT+ph}"/>
+    <text class="axis-title" x="${ML+pw/2}" y="${H-8}" text-anchor="middle">${opts.xtitle}</text>
+    <text class="axis-title" transform="translate(15,${MT+ph/2}) rotate(-90)" text-anchor="middle">${opts.ytitle}</text>
+    <line class="cross" id="cross-${opts.id}" y1="${MT}" y2="${MT+ph}"/>`;
+
+  series.forEach((s, i) => {
+    const pts = s.points.filter(p => p.x > 0);
+    const d = pts.map((p,j) => `${j?"L":"M"}${lx(p.x).toFixed(1)},${ly(p.y).toFixed(1)}`).join(" ");
+    svg += `<path d="${d}" fill="none" stroke="${COLORS[i]}" stroke-width="2"
+            stroke-linejoin="round" stroke-linecap="round"/>`;
+    pts.forEach(p => { svg += `<circle cx="${lx(p.x)}" cy="${ly(p.y)}" r="4.5"
+      fill="${COLORS[i]}" stroke="var(--surface-1)" stroke-width="2"/>`; });
+    // direct label at the endpoint — the relief the contrast WARN requires,
+    // and it means identity never rests on colour alone
+    const last = pts[pts.length-1];
+    svg += `<text class="dlabel" x="${lx(last.x)+11}" y="${ly(last.y)+4}"
+             fill="${COLORS[i]}">${last.y.toFixed(1)}</text>
+            <text class="tick" x="${lx(last.x)+11}" y="${ly(last.y)+18}">${s.short}</text>`;
+  });
+
+  svg += `<rect class="hit" id="hit-${opts.id}" x="${ML}" y="${MT}" width="${pw}" height="${ph}"/></svg>`;
+  return {svg, lx, ly, ML, pw, MT, ph, x0, x1};
+}
+
+function attachHover(id, chart, series) {
+  const hit = document.getElementById("hit-"+id);
+  const cross = document.getElementById("cross-"+id);
+  if (!hit) return;
+  hit.addEventListener("mousemove", ev => {
+    const r = hit.ownerSVGElement.getBoundingClientRect();
+    const scale = r.width / 1000;
+    const xPix = (ev.clientX - r.left) / scale;
+    const t = (xPix - chart.ML) / chart.pw;
+    const val = Math.pow(10, Math.log10(chart.x0) + t * (Math.log10(chart.x1) - Math.log10(chart.x0)));
+    let rows = "", head = "";
+    series.forEach((s, i) => {
+      let best = null;
+      s.points.forEach(p => {
+        if (!best || Math.abs(Math.log10(p.x) - Math.log10(val)) <
+                     Math.abs(Math.log10(best.x) - Math.log10(val))) best = p;
+      });
+      if (!best) return;
+      if (!head) head = fmt(best.x) + " tokens of context";
+      rows += `<div class="row"><span><i class="dot" style="background:${COLORS[i]}"></i>${s.short}</span><b>${best.y.toFixed(2)}</b></div>`;
+    });
+    cross.setAttribute("x1", xPix); cross.setAttribute("x2", xPix);
+    cross.style.opacity = .5;
+    tip.innerHTML = `<h4>${head}</h4>${rows}`;
+    tip.style.opacity = 1;
+    tip.style.left = Math.min(ev.clientX + 16, innerWidth - 200) + "px";
+    tip.style.top = (ev.clientY - 12) + "px";
+  });
+  hit.addEventListener("mouseleave", () => { tip.style.opacity = 0; cross.style.opacity = 0; });
+}
+
+function table(headers, rows) {
+  return `<details><summary>Table view</summary><table><thead><tr>` +
+    headers.map(h => `<th>${h}</th>`).join("") + `</tr></thead><tbody>` +
+    rows.map(r => `<tr>` + r.map(c => `<td>${c}</td>`).join("") + `</tr>`).join("") +
+    `</tbody></table></details>`;
+}
+
+function decodeSection(runs, models) {
+  const series = models.map(m => ({
+    short: (NAMES[m]||m).split(" ")[0],
+    points: (runs[m].data.scenarios.decode_vs_ctx?.points || [])
+      .filter(p => p.decode_tok_s).map(p => ({x: p.prompt_tokens, y: p.decode_tok_s})),
+  })).filter(s => s.points.length);
+  const c = lineChart(series, {id: "decode", aria: "Decode speed against context size",
+    xtitle: "context (prompt tokens, log scale)", ytitle: "decode tok/s"});
+  const rows = [];
+  models.forEach(m => (runs[m].data.scenarios.decode_vs_ctx?.points || [])
+    .filter(p => p.decode_tok_s).forEach(p => rows.push(
+      [NAMES[m]||m, p.prompt_tokens.toLocaleString(), p.decode_tok_s.toFixed(2),
+       (p.relative*100).toFixed(0)+"%"])));
+  const s = el(`<section>
+    <h2>Decode speed as context fills</h2>
+    <p class="lede">The axis that decides a model for agent work, which lives at
+    29–34k tokens. Absolute speed at a short prompt says little: what matters is
+    what survives once the window is full.</p>
+    ${legend(models)}<div class="chart">${c.svg}</div>
+    <p class="note"><b>Flash-Next collapses; the other two hold.</b> At 30k the
+    dense model keeps 95% of its own base rate and Ornith 91%, while Flash-Next
+    is at 47%. Measured on the same build, in the same session, so the loss is
+    the model rather than the backend — which is also what settled the question
+    of switching to ROCm: decode does not fall off, so the switch would gain
+    nothing and cost the whole calibration.</p>
+    ${table(["model","context","decode tok/s","% of own base"], rows)}
+  </section>`);
+  setTimeout(() => attachHover("decode", c, series), 0);
+  return s;
+}
+
+function prefillSection(runs, models) {
+  const series = models.map(m => ({
+    short: (NAMES[m]||m).split(" ")[0],
+    points: (runs[m].data.scenarios.prefill_vs_ctx?.points || [])
+      .filter(p => p.prefill_tok_s).map(p => ({x: p.prompt_tokens, y: p.prefill_tok_s})),
+  })).filter(s => s.points.length);
+  const c = lineChart(series, {id: "prefill", aria: "Prefill throughput against prompt size",
+    xtitle: "prompt size (tokens, log scale)", ytitle: "prefill tok/s"});
+  const rows = [];
+  models.forEach(m => (runs[m].data.scenarios.prefill_vs_ctx?.points || [])
+    .filter(p => p.prefill_tok_s).forEach(p => rows.push(
+      [NAMES[m]||m, p.prompt_tokens.toLocaleString(), p.prefill_tok_s.toFixed(1),
+       p.prefill_s.toFixed(1)+" s"])));
+  const s = el(`<section>
+    <h2>Prefill throughput</h2>
+    <p class="lede">Prefill is compute-bound and decode is memory-bandwidth-bound,
+    so a model can win one and lose the other. Kept on its own axis for that
+    reason — never plotted against decode on a shared scale.</p>
+    ${legend(models)}<div class="chart">${c.svg}</div>
+    <p class="note"><b>This is where the first turn is paid.</b> Ornith ingests
+    roughly 4.6× faster than the dense model at 18k, which shows up as a
+    7k-token first turn costing 9.4&nbsp;s instead of about 45&nbsp;s. At very
+    long context prefill degrades too: a 250k first turn on Ornith takes twenty
+    minutes before the first token appears.</p>
+    ${table(["model","prompt tokens","prefill tok/s","seconds"], rows)}
+  </section>`);
+  setTimeout(() => attachHover("prefill", c, series), 0);
+  return s;
+}
+
+function summarySection(runs, models) {
+  const rows = models.map(m => {
+    const sc = runs[m].data.scenarios;
+    const dv = sc.decode_vs_ctx?.points || [];
+    const at30 = dv.find(p => p.prompt_tokens > 15000 && p.prompt_tokens < 40000);
+    return [NAMES[m]||m,
+      (sc.decode_base?.median_tok_s ?? "—"),
+      at30 ? at30.decode_tok_s.toFixed(1) : "—",
+      (sc.prefill_vs_ctx?.peak_tok_s ?? "—"),
+      (sc.request_toll?.fixed_toll_s ?? "—") + " s",
+      (sc["capability:en"]?.objective_pct ?? "—") + "%",
+      (sc["capability:pt-BR"]?.objective_pct ?? "—") + "%"];
+  });
+  return el(`<section>
+    <h2>At a glance</h2>
+    <p class="lede">One row per model, all from the same session and build.
+    Numbers from different sessions are never compared here.</p>
+    <table><thead><tr>
+      <th>model</th><th>decode</th><th>decode @30k</th><th>prefill peak</th>
+      <th>fixed toll</th><th>capability en</th><th>pt-BR</th>
+    </tr></thead><tbody>` +
+    rows.map(r => `<tr>` + r.map(c => `<td>${c}</td>`).join("") + `</tr>`).join("") +
+    `</tbody></table>
+    <p class="note"><b>The fixed toll is the number most benchmarks omit.</b>
+    It is the cost paid per request before a single token is generated, and no
+    flag removes it. It is why a drafter worth 1.95× on a steady-state decode is
+    worth only about 1.11× on a 100-token answer — and loses outright below
+    roughly 57 tokens, which is the common case in an agent loop.</p>
+  </section>`);
+}
+
+function capabilitySection(runs, models) {
+  const W = 1000, H = 300, ML = 60, MR = 24, MT = 16, MB = 62;
+  const pw = W - ML - MR, ph = H - MT - MB;
+  const groups = models.filter(m => runs[m].data.scenarios["capability:en"]);
+  const gw = pw / groups.length, bw = Math.min(64, gw/3.2);
+  const y = v => MT + ph - (v/100) * ph;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Objective capability by language">`;
+  [0,25,50,75,100].forEach(v => { svg +=
+    `<line class="grid-line" x1="${ML}" x2="${ML+pw}" y1="${y(v)}" y2="${y(v)}"/>
+     <text class="tick" x="${ML-10}" y="${y(v)+4}" text-anchor="end">${v}%</text>`; });
+  groups.forEach((m, i) => {
+    const sc = runs[m].data.scenarios;
+    const en = sc["capability:en"].objective_pct, pt = sc["capability:pt-BR"]?.objective_pct;
+    const cx = ML + gw*i + gw/2;
+    // 2px surface gap between adjacent bars, never a border
+    [[en,"en",cx - bw - 1],[pt,"pt-BR",cx + 1]].forEach(([v,lab,x]) => {
+      if (v == null) return;
+      const op = lab === "en" ? 1 : 0.55;
+      svg += `<rect x="${x}" y="${y(v)}" width="${bw}" height="${MT+ph-y(v)}"
+               rx="4" fill="${COLORS[i]}" opacity="${op}"/>
+              <text class="dlabel" x="${x+bw/2}" y="${y(v)-7}" text-anchor="middle"
+               fill="var(--text-secondary)">${v}%</text>
+              <text class="tick" x="${x+bw/2}" y="${MT+ph+16}" text-anchor="middle">${lab}</text>`;
+    });
+    svg += `<text class="tick" x="${cx}" y="${MT+ph+36}" text-anchor="middle"
+             style="font-size:12px">${(NAMES[m]||m).split(" ")[0]}</text>`;
+  });
+  svg += `</svg>`;
+  const rows = groups.map(m => {
+    const sc = runs[m].data.scenarios;
+    return [NAMES[m]||m, (sc["capability:en"].objective_pct)+"%",
+            (sc["capability:pt-BR"]?.objective_pct ?? "—")+"%"];
+  });
+  return el(`<section>
+    <h2>Objective capability, and what it cannot tell you</h2>
+    <p class="lede">Five scenarios: one verified by <em>running</em> the generated
+    code against a specification, three by anchors that detect whether the
+    required concept appeared, one left unscored because a multi-file plan cannot
+    be checked by term presence.</p>
+    <div class="chart">${svg}</div>
+    <p class="note"><b>Read this as a floor, not a ranking.</b> A model scored
+    7/7 on a task while contradicting its own arithmetic two sections later —
+    every required concept was present in an answer that argued against itself.
+    Use these numbers to rule out models that never reach the concepts; never to
+    order the ones that do. <b>Scores are also not language-invariant:</b> all
+    three models score lower in Portuguese, and in one verified case the same
+    model identified a concurrency race in English and gave a crash-based
+    explanation in Portuguese for the identical question.</p>
+    ${table(["model","English","pt-BR"], rows)}
+  </section>`);
+}
+
+function sweepSection(runs) {
+  const s = runs["qwen3.8-27b-q4"]?.sweep;
+  if (!s) return null;
+  const items = s.results.filter(r => r.decode_tok_s)
+    .sort((a,b) => b.decode_tok_s - a.decode_tok_s);
+  const W = 1000, H = 60 + items.length*38, ML = 210, MR = 74, MT = 10;
+  const pw = W - ML - MR;
+  const max = Math.max(...items.map(i => i.decode_tok_s)) * 1.05;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Drafter sweep on the dense model">`;
+  items.forEach((r, i) => {
+    const yy = MT + i*38, w = (r.decode_tok_s/max)*pw;
+    const hi = r.is_baseline;
+    svg += `<text class="tick" x="${ML-12}" y="${yy+21}" text-anchor="end"
+             style="font-size:12px${hi?';font-weight:600':''}">${r.id}</text>
+            <rect x="${ML}" y="${yy+6}" width="${w}" height="22" rx="4"
+             fill="${hi ? "var(--series-1)" : "var(--text-muted)"}" opacity="${hi?1:.42}"/>
+            <text class="dlabel" x="${ML+w+9}" y="${yy+21}"
+             fill="var(--text-secondary)">${r.decode_tok_s.toFixed(2)}</text>`;
+  });
+  svg += `</svg>`;
+  return el(`<section>
+    <h2>One variable at a time: the drafter</h2>
+    <p class="lede">The calibrated configuration was measured on an older
+    llama.cpp build, then re-challenged on the current one. Highlighted bar is
+    the incumbent setting.</p>
+    <div class="chart">${svg}</div>
+    <p class="note"><b>It held, and its margin grew</b> from 4% to 12.7% over the
+    runner-up. Two knobs that had never been tested are now settled:
+    <code>--spec-draft-p-min 0.6</code> costs 15%, because filtering drafts by
+    confidence loses more acceptance than it saves in verification, and
+    <code>--spec-draft-n-min 2</code> is indifferent. Speculative decoding is
+    worth 1.95× here — against no drafter at all.</p>
+    ${table(["variant","decode tok/s","vs baseline"],
+      items.map(r => [r.id, r.decode_tok_s.toFixed(2), r.vs_baseline ?? "—"]))}
+  </section>`);
+}
+
+main();
+</script>
+</body>
+</html>

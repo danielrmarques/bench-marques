@@ -1,4 +1,9 @@
-results/**/raw/
+# Results are NOT versioned here. The Hugging Face dataset is their source
+# of truth; this repository holds the harness that produces them and the
+# notes that explain them. Two copies would diverge within a fortnight.
+#   publish with: python3 scripts/publish_dataset.py --repo <user>/<name>
+results/
+
 *.log
 .gguf-cache.json
 __pycache__/

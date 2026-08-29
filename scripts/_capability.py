@@ -89,7 +89,7 @@ def score(task_id: str, text: str) -> dict:
 
 
 def run(base: str, lang: str = "en", only: list[str] | None = None,
-        max_tokens: int = 2048) -> dict:
+        max_tokens: int = 2048, fixed_nonce: str | None = None) -> dict:
     files = task_files(lang)
     results = {}
     for tid in (only or TASK_IDS):
@@ -102,7 +102,12 @@ def run(base: str, lang: str = "en", only: list[str] | None = None,
         # prompt cache returning a stored answer, and makes a memorized answer
         # visible. Sending the placeholder literally, as this did at first,
         # gets the signalling without any of the protection.
-        nonce = secrets.token_hex(8)
+        # A random nonce defeats memorization for a standalone run. For a
+        # controlled A/B between two models a FIXED nonce is what you want: both
+        # see an identical prompt, so the score delta is the model, not the
+        # prompt drift the random nonce would otherwise inject (~4 points,
+        # measured -- one anchor on one task flipping between runs).
+        nonce = fixed_nonce or secrets.token_hex(8)
         prompt = p.read_text(encoding="utf-8").replace("{{NONCE}}", nonce)
         try:
             a = ask(base, prompt, max_tokens)
