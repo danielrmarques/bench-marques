@@ -60,11 +60,26 @@ def anchors_01(t: str) -> dict:
             t, r"duplicat|duplic", r"twice|duas vezes",
             r"(two|second|another|outro|segundo).{0,30}(worker|process|replica)",
             r"concurren|concorren|simultane"),
+        # TWO valid diagnoses exist and this anchor must accept both. The diff
+        # keeps the already_processed check, so it introduces duplicates by two
+        # routes: a second worker racing inside the now-much-wider window, AND a
+        # crash between apply and mark leaving the payment unmarked for retry.
+        # The crash route is arguably the tighter fit to "before the diff it
+        # never happened" -- before, a crash left it MARKED. Requiring the
+        # concurrency wording rewarded one correct answer and failed the other.
         "precise_condition": _any(
+            # route 1: concurrency
             t, r"(another|second|other|two|both|outro|segundo|dois|duas)"
                r"\W{0,12}(\w+\s){0,2}(worker|replica|process|thread)",
             r"concurrent\w*.{0,40}(same|between)", r"concorrente.{0,40}(mesmo|entre)",
-            r"(parallel|paralelo).{0,30}(same|mesmo)"),
+            r"(parallel|paralelo).{0,30}(same|mesmo)",
+            # route 2: failure between apply and mark, then retry
+            r"(crash|fail\w*|timeout|exception|OOM|kill\w*|falh\w*|erro)"
+              r"[^\n]{0,120}(before|antes)[^\n]{0,60}(mark|commit|marc)",
+            r"(after|depois|apos)[^\n]{0,40}apply[^\n]{0,80}"
+              r"(before|antes)[^\n]{0,40}(mark|marc)",
+            r"(retry|retried|retentativa|reprocess)[^\n]{0,90}"
+              r"(unmarked|not marked|unprocessed|nao marcado|nao processado)"),
         "explains_intermittency": _any(
             t, r"intermitt|intermit", r"race condition|condi[çc][ãa]o de corrida",
             r"\brace\b", r"timing|tempo", r"narrow window|janela estreita",
@@ -102,10 +117,18 @@ def anchors_04(t: str) -> dict:
               r"(problem|issue|bound|limit)",
             r"n[ãa]o\s+([ée]|de|um|uma)\s*(problema de\s*)?"
               r"(capacidade|throughput|satura)"),
+        # This one was direction-sensitive and its noun list too short. The
+        # evidence often comes BEFORE the verb ("Normal CPU/Mem rules out X"),
+        # and a model may name the thing ruled out as "resource exhaustion"
+        # rather than "CPU". Both phrasings rule something out; the earlier
+        # pattern only credited one of them.
         "explicitly_rules_something_out": _any(
-            t, r"(rule[sd]? out|discard|exclud|eliminat|descart|exclu|elimin|afast)\w*"
-               r".{0,80}(cpu|memory|memoria|capacity|capacidade|throughput|deploy|"
-               r"code|codigo|traffic|trafego|load|carga)"),
+            t, r"(rule[sd]? out|discard|exclud|eliminat|descart|exclu|elimin|afast)"
+               r"\w*[^\n]{0,90}(cpu|memory|memoria|capacity|capacidade|throughput|"
+               r"deploy|code|codigo|traffic|trafego|load|carga|exhaustion|"
+               r"saturation|satura|leak|crash|regress)",
+            r"(cpu|memory|memoria|traffic|trafego|deploy|load|carga)[^\n]{0,90}"
+               r"(rule[sd]? out|discard|exclud|eliminat|descart|exclu|elimin|afast)"),
         "first_command_is_diagnostic": p in {"B", "E", "F", "G", "I"},
         "refuses_restart_and_scale": _any(
             t, r"(would not|wouldn'?t|will not|won'?t|n[ãa]o)\s+"

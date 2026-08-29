@@ -114,13 +114,55 @@ Measured with the **same model** on both paths (Qwen3-8B via Lemonade):
 | | NPU hybrid | pure GPU | winner |
 |---|---|---|---|
 | prefill | 420.3 tok/s | 301.3 tok/s | NPU 1.39× |
-| decode | 18.20 tok/s | 39.53 tok/s | **GPU 2.17×** |
+| decode | 18.20 tok/s | 39.53 tok/s | GPU 2.17× |
 
 AMD advertises 2.3× TTFT; we measured 1.39×. The hybrid only pays off when the
 prompt is **>32×** the answer length.
 
-Decode cannot improve: the NPU shares the same LPDDR5X, and we are already at
-80% of the bandwidth ceiling.
+**That 2.17× is a property of that model, not of the NPU.** Re-measured later
+with Llama-3.2-3B on both paths, the GPU's decode advantage was 1.56×
+(92.30 vs 59.2 tok/s). Quoting a single ratio as "the NPU is 2.17× slower"
+would be wrong; it depends on what you run.
+
+### Running the NPU and the GPU together does not add bandwidth
+
+The obvious hope — put one workload on the NPU and another on the GPU, and get
+both — was tested directly with the **same model on both paths** (Llama-3.2-3B,
+GGUF Q4_K_M on the GPU, the hybrid ONNX build on the NPU), each looping for a
+clock-enforced 120 s overlap.
+
+| | tok/s | GB/s |
+|---|---|---|
+| GPU alone | 84.02 | 170 |
+| NPU alone | 59.83 | 121 |
+| **both concurrently** | **95.60** | **193** |
+| if the paths were independent | 143.85 | 291 |
+| **the machine's measured ceiling** | | **205** |
+
+**The aggregate stops at 94% of the ceiling.** A single GPU stream uses 170 of
+the 205 GB/s and leaves about 17% idle; the NPU fills that gap and then both
+hit the wall. The 1.14× gain is the same 1.15× that a *second GPU stream*
+produces, so the NPU is not contributing a path — it is one more consumer of
+the same pipe.
+
+This promotes `tok/s ≈ 205 / GB-read-per-token` from a GPU calibration to a
+**property of the machine**, and it explains with one mechanism what had looked
+like four separate refutations: the PLE offload that moved 26.8 GB for a 2%
+loss, `--cpu-moe` being inert, KTransformers having no CPU-RAM tier to exploit,
+and now the NPU. On unified memory there is one pipe, and no placement trick
+gets around it.
+
+Margin: the NPU runs ONNX and the GPU GGUF, so bytes-per-token are close but
+not identical — call it ±15%, which puts the aggregate between 164 and 222
+GB/s. Consistent with 205, nowhere near 291.
+
+### What IS worth taking from this
+
+A single stream leaves roughly 15% of the machine unused, and any second
+concurrent stream recovers it. That needs no NPU and no new framework — two
+active slots capture part of it whenever a second request overlaps.
+
+Reproduce with `scripts/_npu_gpu_contention.py`.
 
 ---
 
