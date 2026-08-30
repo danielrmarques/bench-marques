@@ -214,6 +214,26 @@ open_questions:
     why: measured at 61.8 tok/s, 2.8x the dense model, but never put through
       the capability battery
 
+  - id: ciru_strix_iu4
+    why: a Flash-Next build compiled for this exact hardware (gfx1151 IU4 WMMA
+      path, Ryzen AI Max+ 395, 128 GiB unified) — the only such artifact found.
+      Its own published ladder is 2.1x-3.4x SLOWER than Ornith at every context
+      point, so it is a benchmark target rather than a candidate to adopt.
+    blocked_by: requires ROCm, which does not install under WSL2 on this machine
+      (see FINDINGS). Needs native Linux.
+    would_reopen: a native Linux install, or a Vulkan build of the same runtime
+
+  - id: expert_streaming_to_nvme
+    why: streaming cold experts from NVMe would let a model larger than RAM run
+    status: NOT WORTH IT with anything that exists today. Every large MoE in
+      GGUF has many active parameters (235B/22B, 480B/35B, 321B/18B), and active
+      parameters set the bandwidth ceiling: 205 / GB-per-token. Streaming solves
+      capacity, not bandwidth. The only low-active model found (30B/3B) already
+      fits in RAM.
+    would_reopen: a GGUF MoE with >150 GB total AND <=3B active parameters.
+      llama.cpp already has --load-mode mmap, so the test would be one command,
+      not a port.
+
   - id: health_floor
     why: the healthy reference is now 23.27 tok/s, so the coherent floor is
       15.5 rather than the 14.0 in use. At 14.0 a machine degraded 38% still

@@ -189,7 +189,17 @@ def _main(a) -> int:
         # language-invariant, so pt-BR is a DIFFERENT result, not a newer
         # version of the English one. Sharing the key would silently discard
         # whichever ran first.
-        key = f"{name}:{a.lang}" if name == "capability" else name
+        #
+        # decode_vs_ctx is keyed by its target set for the same reason. A fine
+        # curve (0.2k-60k) and an extended one (up to 250k) are different
+        # measurements, and running the second used to erase the first --
+        # exactly the loss the language keying was introduced to stop.
+        if name == "capability":
+            key = f"{name}:{a.lang}"
+        elif name == "decode_vs_ctx" and a.ctx_targets:
+            key = f"{name}:{a.ctx_targets.replace(' ', '')}"
+        else:
+            key = name
         run["scenarios"][key] = res
         print(f"  done in {res['elapsed_s']}s\n", flush=True)
 

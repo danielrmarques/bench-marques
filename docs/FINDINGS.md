@@ -156,6 +156,48 @@ Margin: the NPU runs ONNX and the GPU GGUF, so bytes-per-token are close but
 not identical — call it ±15%, which puts the aggregate between 164 and 222
 GB/s. Consistent with 205, nowhere near 291.
 
+### ROCm does not work under WSL2 on this machine (7.0.2 and 7.0.3)
+
+Attempting to reach a hardware-specific runtime — a Flash-Next build compiled
+for gfx1151's IU4 WMMA path — required ROCm, which our Vulkan-on-Windows stack
+does not use. It does not install.
+
+The failure chain, each step verified:
+
+1. `amdgpu-install --usecase=rocm --no-dkms` fails with
+   `E: Unable to locate package hsa-runtime-rocr4wsl-amdgpu`. The installer
+   auto-detects WSL — the check is `wslinfo` present, `libdxcore.so` present,
+   `/dev/dxg` present — and appends that package.
+2. That package exists **only up to `repo.radeon.com/amdgpu/6.4.4`**. Neither
+   7.0.2 nor 7.0.3 publishes it. Verified by searching all four repositories.
+3. Installing the 6.4.4 package by hand then fails the metapackages:
+   `hsa-runtime-rocr4wsl-amdgpu : Conflicts: hsa-rocr`. The two HSA runtimes are
+   mutually exclusive and `rocm-dev` depends on the standard one.
+4. Installing the standard runtime instead — the hypothesis that 7.x had
+   absorbed WSL support — is **refuted by measurement**. `rocminfo` prints
+   `WSL environment detected` and then
+   `HSA_STATUS_ERROR_OUT_OF_RESOURCES`.
+
+The cause is visible in the device nodes: **`/dev/kfd` does not exist under
+WSL2, only `/dev/dxg`.** The standard `hsa-rocr` is the native Linux runtime and
+talks to the AMD kernel driver through `/dev/kfd`; on WSL the GPU arrives
+through the DirectX interface instead. `hsa-runtime-rocr4wsl-amdgpu` existed
+precisely to bridge that, declares `Provides: hsa-rocr`, and installs into
+`/opt/rocm-6.4.4/` — it is bound to the 6.4.4 tree.
+
+**So: AMD dropped WSL support in the 7.x line, and the standard runtime cannot
+substitute.** ROCm 6.4.4 remains technically available, but gfx1151 is RDNA 3.5
+and its support in the older line is incomplete — a build could succeed and
+still not reach the tuned path that motivated the exercise.
+
+Anything on this machine that requires ROCm requires **native Linux**, not WSL2.
+That includes the CIRU runtime, whose PLE pager also documents a Linux-only
+`P16/O_DIRECT` path — so even a working WSL build would have measured a
+degraded configuration.
+
+Practical consequence: the Vulkan-on-Windows stack this repository calibrates is
+not a preference, it is the only one available here short of dual-booting.
+
 ### What IS worth taking from this
 
 A single stream leaves roughly 15% of the machine unused, and any second
