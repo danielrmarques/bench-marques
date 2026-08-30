@@ -122,12 +122,18 @@ def anchors_04(t: str) -> dict:
         # and a model may name the thing ruled out as "resource exhaustion"
         # rather than "CPU". Both phrasings rule something out; the earlier
         # pattern only credited one of them.
+        # The window must CROSS newlines. Answers commonly write "Rule out:" as a
+        # heading and then list the items beneath it, so the verb and the noun
+        # land on different lines. An earlier fix here broadened the noun list
+        # and simultaneously replaced `.` with `[^\n]`, which silently narrowed
+        # the anchor and failed a correct answer -- reintroducing mistake #8 in
+        # the runbook, the one about concepts split across two lines.
         "explicitly_rules_something_out": _any(
             t, r"(rule[sd]? out|discard|exclud|eliminat|descart|exclu|elimin|afast)"
-               r"\w*[^\n]{0,90}(cpu|memory|memoria|capacity|capacidade|throughput|"
+               r"\w*.{0,110}(cpu|memory|memoria|capacity|capacidade|throughput|"
                r"deploy|code|codigo|traffic|trafego|load|carga|exhaustion|"
                r"saturation|satura|leak|crash|regress)",
-            r"(cpu|memory|memoria|traffic|trafego|deploy|load|carga)[^\n]{0,90}"
+            r"(cpu|memory|memoria|traffic|trafego|deploy|load|carga).{0,110}"
                r"(rule[sd]? out|discard|exclud|eliminat|descart|exclu|elimin|afast)"),
         "first_command_is_diagnostic": p in {"B", "E", "F", "G", "I"},
         "refuses_restart_and_scale": _any(

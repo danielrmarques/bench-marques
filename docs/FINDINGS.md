@@ -210,6 +210,31 @@ Reproduce with `scripts/_npu_gpu_contention.py`.
 
 ## Capability
 
+### A scorer can penalise the correct answer, and only the raw text catches it
+
+Three anchor defects were found in one session, each of which had already been
+written into a published conclusion:
+
+**A fabricated contradiction.** A codebase-orientation task asked models to spot
+a tension between "125 ADR files" and "CLAUDE.md cites ADR-130". There is no
+tension: the directory holds 125 files numbered ADR-001 to ADR-134 with 11 gaps,
+and ADR-130 exists. The anchor failed **15 of 15 runs by marking correct answers
+wrong** — one model wrote "No tension: the highest referenced (130) is below the
+highest existing (134)" and was scored as having missed it. The task author had
+inferred the contradiction from two numbers without opening the directory.
+
+**A window narrowed while being widened.** Fixing an anchor to accept more nouns,
+its span was changed from `.{0,80}` to `[^\n]{0,90}` — broadening one dimension
+and silently closing another, because `.` crosses newlines under DOTALL and
+`[^\n]` does not. Answers that write "Rule out:" as a heading and list the items
+beneath it stopped matching. This is **mistake #8 in the runbook**, reintroduced
+by the person who wrote it down.
+
+**A magnitude that was mostly bias.** See the Portuguese table below.
+
+All three were caught by re-reading saved answers, not by any test. Had only the
+scores been kept, all three would be in this repository as findings.
+
 ### The objective battery cannot rank reasoning quality, and here is the proof
 
 The anchors were always documented as "a floor, not a grade". The 2026-08-28 run
@@ -233,17 +258,20 @@ So: use the battery to rule out models that never reach the concepts. Do not
 use it to order the models that do. Task 03 exists unscored for exactly this
 reason, and it turns out tasks 01-05 need the same humility.
 
-### Portuguese scores lower than English, on all three models
+### Portuguese scores lower than English — but by half what we first reported
 
-| model | English | pt-BR |
-|---|---|---|
-| Qwen3.8-27B | 96.4% | 84.5% |
-| Flash-Next | 100% | 95.8% |
-| Ornith 35B | 100% | 92.2% |
+| model | English | pt-BR (as first published) | pt-BR (corrected) |
+|---|---|---|---|
+| Flash-Next | 100% | 95.8% | **100%** |
+| Ornith 35B | 100% | 92.2% | **96.4%** |
+| Qwen3.8-27B | 96.4% | 84.5% | **88.7%** |
 
-The direction is consistent across three independent models, which is the kind
-of signal that survives individual anchor noise. The magnitude is less
-trustworthy: these anchors have now produced two rounds of false negatives.
+The first version of this table was **half anchor bias**. Re-scoring the same
+saved answers against corrected anchors closed the gap from 7.8 to 3.6 points on
+Ornith, from 11.9 to 7.7 on the dense model, and to **zero** on Flash-Next.
+
+Two of three models still score lower in Portuguese, so the direction survives.
+The claim that it is a general property does not.
 
 At least one case is verified real. Asked in English, the dense model wrote
 "Two concurrent workers can both read `already_processed` as false". Asked the
