@@ -225,11 +225,12 @@ open_questions:
 
   - id: expert_streaming_to_nvme
     why: streaming cold experts from NVMe would let a model larger than RAM run
-    status: NOT WORTH IT with anything that exists today. Every large MoE in
-      GGUF has many active parameters (235B/22B, 480B/35B, 321B/18B), and active
-      parameters set the bandwidth ceiling: 205 / GB-per-token. Streaming solves
-      capacity, not bandwidth. The only low-active model found (30B/3B) already
-      fits in RAM.
+    status: >-
+      NOT WORTH IT with anything that exists today. Every large MoE in GGUF has
+      many active parameters (235B/22B, 480B/35B, 321B/18B), and active
+      parameters set the bandwidth ceiling at 205 divided by GB-per-token.
+      Streaming solves capacity, not bandwidth. The only low-active model found
+      (30B/3B) already fits in RAM.
     would_reopen: a GGUF MoE with >150 GB total AND <=3B active parameters.
       llama.cpp already has --load-mode mmap, so the test would be one command,
       not a port.
