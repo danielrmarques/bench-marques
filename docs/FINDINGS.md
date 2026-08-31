@@ -191,6 +191,49 @@ and its support in the older line is incomplete — a build could succeed and
 still not reach the tuned path that motivated the exercise.
 
 Anything on this machine that requires ROCm requires **native Linux**, not WSL2.
+
+### The HIP/ROCm line, closed with the community's own advice
+
+ROCm keeps coming back because it is the one thing that could, in principle,
+beat Vulkan somewhere: decode is bandwidth-bound and Vulkan already sits at 80%
+of the ceiling, but **prefill is compute-bound**, and independent Strix Halo
+benchmarks report HIP winning prefill on long prompts by +42-48% while Vulkan
+wins long-generation decode by +13-19%. Prefill is our real bottleneck — the
+first turn of a 128k context is minutes — so the question was worth chasing.
+
+Two paths were examined and both close:
+
+**Native Linux + ROCm** works (the community has known-good recipes for
+gfx1151 on ROCm 7.2), but this machine runs its whole stack on **Windows**, with
+WSL2 only as a dev shell. Reformatting the working environment to chase a prefill
+gain is not on the table.
+
+**Native Windows + HIP** is where the user's stack actually lives, and it is the
+right question — but there is no shippable artifact:
+
+- The community "Vulkan and HIP" build (Nathanw1014 v0.7.2) ships only a
+  Vulkan `.tar.gz`. The source supports HIP; the release does not build it.
+- Upstream llama.cpp ships **zero** HIP/ROCm assets for any OS.
+- The remaining route is compiling against AMD's ~5 GB Windows HIP SDK, or
+  running an unaudited third-party `.ps1` — the latter declined outright on a
+  machine that had just run a pentest.
+
+And the expected payoff shrank on inspection. The +42% figure is from **Linux**.
+On Windows, upstream llama.cpp **issue #13565** is titled "HIP backend performs
+poorly on Strix Halo gfx1151", HIP needs `GGML_HIP_NO_VMM=ON` merely to load
+without misleading failures, and the maintainers' own advice for gfx1151 is to
+**benchmark Vulkan before committing to the HIP toolchain**. We did.
+
+So the Vulkan-on-Windows stack is not a fallback we settled for. It is the
+configuration the people who maintain the HIP path tell gfx1151 users to measure
+first — and the one that has no unmet dependency, no 5 GB build, and no
+unaudited installer. The HIP question reopens only when a **prebuilt, auditable
+HIP-Windows binary for gfx1151** exists; the paired-prefill harness in
+`ops/hip-test/` is ready to run it in half an hour if one ever does.
+
+The Vulkan prefill baseline that a HIP build would have to beat is recorded
+under results/ (Ornith, 1 slot, -c 262144): the bar is set, so the comparison
+is one command away rather than a re-measurement.
 That includes the CIRU runtime, whose PLE pager also documents a Linux-only
 `P16/O_DIRECT` path — so even a working WSL build would have measured a
 degraded configuration.
