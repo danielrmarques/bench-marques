@@ -241,6 +241,59 @@ degraded configuration.
 Practical consequence: the Vulkan-on-Windows stack this repository calibrates is
 not a preference, it is the only one available here short of dual-booting.
 
+## Hybrid attention makes 1M context viable — but context is not capability
+
+NVIDIA-Nemotron-3.5-Lightning-30B-A3B (arch `nemotron_h_moe`, a Mamba/SSM +
+attention hybrid, 3B active) rewrites one of this repository's own conclusions.
+We had written that context above 128k is prohibitive on this machine. It is
+prohibitive because of **KV weight**, not the hardware — and a hybrid model
+changes the arithmetic.
+
+**The context result is the strongest of the whole exercise:**
+
+| context | decode | vs Ornith at same context | first turn |
+|---|---|---|---|
+| base | 62.75 | ≈ 63.8 | — |
+| 256k | **43.81** | **+55% (Ornith 28.3)** | 13 min |
+| 512k | 35.53 | Ornith does not reach it | 45 min |
+
+**1M of context fits in 23 GB resident.** The SSM layers carry a fixed-size
+state instead of a growing KV, so a million tokens costs a fraction of what a
+pure-attention model needs — the Qwen's KV alone at 256k is 34.5 GB. Decode
+holds up far better too: 70% of base at 256k, where Flash-Next (the other hybrid
+we tried, but burdened with a PLE table) collapsed to 47% by 30k.
+
+**But it fails as a working model, and the reason matters.** The temptation was
+to cast it as the "long-context specialist" — swallow a huge codebase and
+answer. The measurements refute exactly that:
+
+| axis | Nemotron | Ornith |
+|---|---|---|
+| objective capability | 86.3% | 97.4% |
+| spread across nonces | **15.4** | 4.2 |
+| AiLM orientation | 66.7% | 79.2% |
+| **fact accuracy (reading the slice)** | **58.3% — lowest of any model** | 66.7% |
+
+The 15.4 spread is four times any other model's: its quality swings on
+irrelevant prompt details, which is the opposite of what an agent loop needs.
+And it has the **worst fact-reading of every model tested** — it reads the code
+in front of it and gets the facts wrong. A model that decodes 256k fast and then
+misreads what is there is not a long-context specialist; it is fast and
+unreliable.
+
+Prefill is the other ceiling: 45 minutes for a 512k first turn. Decode is
+excellent in long context; the *cost of entry* is not. The usable point is
+~256k, and the 1M window is for "load once, reuse many" (with `-sps 0.6`), never
+for a scan that re-prefills.
+
+A near-miss worth recording: on the executable task (task 02) the model divided
+`percent` by 100 in one nonce, scoring 42.9%. First read looked like a task
+ambiguity — until the task's own defective code showed `price - price *
+r["percent"]`, i.e. percent is a fraction. The task defines the convention; the
+model ignored it in one run and followed it in two. That IS the instability,
+not a scorer bug — but only opening the task file, not reading the model's
+plausible-looking code, settled it.
+
 ### What IS worth taking from this
 
 A single stream leaves roughly 15% of the machine unused, and any second
