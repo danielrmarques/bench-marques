@@ -89,6 +89,27 @@ def main() -> int:
                              "context_tokens": None, "value": r["decode_tok_s"],
                              "unit": "tok/s", "vs_baseline": r.get("vs_baseline"),
                              "memory_gb": r.get("memory_gb")})
+    # extra experiments in their own JSON shapes (Nemotron context scale, etc.)
+    for f in sorted(RESULTS.glob("*/*/context-scale.json")):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        date = f.parent.parent.name; model = f.parent.name
+        for pt in d.get("context_scale", []):
+            if pt.get("decode_tok_s"):
+                ctx = pt.get("prompt_tokens")
+                rows.append({"date": date, "model": model,
+                             "build": "b10665", "backend": "vulkan",
+                             "scenario": "decode_vs_ctx", "metric": "decode_tok_s",
+                             "context_tokens": ctx, "value": pt["decode_tok_s"],
+                             "unit": "tok/s",
+                             "relative_to_own_base": pt.get("retention")})
+            if pt.get("prefill_tok_s"):
+                rows.append({"date": date, "model": model,
+                             "build": "b10665", "backend": "vulkan",
+                             "scenario": "prefill_vs_ctx", "metric": "prefill_tok_s",
+                             "context_tokens": pt.get("prompt_tokens"),
+                             "value": pt["prefill_tok_s"], "unit": "tok/s",
+                             "seconds": pt.get("prefill_s")})
+
     out = RESULTS / "measurements.jsonl"
     with out.open("w", encoding="utf-8") as fh:
         for r in rows:

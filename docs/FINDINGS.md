@@ -582,3 +582,58 @@ prefill over 822 tokens.
 Coder-Next was nearly recommended by mistake: its SWE-bench **Verified** score
 (74.2) was quoted against nothing comparable. Verified and Pro are different
 benchmarks.
+
+## v0.4.0 brings nothing here, and two challengers to the 27B
+
+### llama.cpp v0.4.0 = build b10809: measured, no reason to switch
+
+The semver tag ships no binaries; `nightly-tag.txt` maps v0.4.0 to build
+**b10809**. Benchmarked b10665 vs b10809 on five models, clean machine (AC, 0
+standby cycles). Decode, tok/s:
+
+| model | b10665 | b10809 |
+|---|---|---|
+| hotdogs (dense 27B + MTP) | 23.8 | 24.0 |
+| Qwen3-Next-80B-A3B | 51.2 | 48.8 |
+| Qwen3.8-27B + MTP | 21.8 | 21.5 |
+| abliterated (dense) | 12.1 | 12.1 |
+| Flash-Next IQ4_XS | 20.2 | 20.6 |
+
+No decode gain anywhere; Qwen3-Next lost ~5% (single sample). The ggml 0.23.0
+performance work did not reach this Vulkan/gfx1151 build. Prefill was taken on a
+20-token prompt — overhead noise, not comparable. Stayed on b10665: switching
+would invalidate the models.yaml calibration for zero measured benefit.
+
+### Flash-Next, re-tested on v0.4.0: still rejected
+
+v0.4.0 improves qwen4exp support, and it changes nothing for Flash-Next: decode
+**20.2 → 20.6 tok/s** (IQ4_XS, the same quant as the original rejection). The
+context collapse is architectural; a runtime version does not fix it. The verdict
+now stands across three fronts — the AP re-quant, the Unsloth MTP pack, and this
+build.
+
+### Two capability challengers, both lose to the 27B
+
+`nonce_sweep` (5 tasks x 3 fixed nonces, objective anchors plus one executable
+task), same protocol as the rest of the Capability table:
+
+| model | mean | spread | amplitude |
+|---|---|---|---|
+| Qwen3.8-27B abliterated | 96.4% | 96.4 | 0.0 |
+| Qwen3-Next-80B-A3B | 89.9% | 88.7–92.2 | 3.5 |
+| Mistral Small 4 (119B / 6.5B active) | 84.5% | 72.0–96.4 | 24.4 |
+
+Qwen3-Next sits 6.5 points under the champion but is stable and runs ~3x the
+decode rate (60 vs 12–21 tok/s) — the right trade for an agentic loop where
+throughput compounds, not for pure capability. Mistral Small 4, a 119B non-Qwen
+brought in as a decorrelated verifier candidate, posted the worst instability
+measured: a 24-point swing on irrelevant prompt variation. A verifier has to be
+reliable; it is not. (It loaded fine on b10665 — the `mistral4` arch is already
+supported, the "use the latest version" warning was stale.)
+
+The 27B abliterated stays the capability reference: highest mean **and** uniquely
+zero spread. Nothing that fits and runs well on this machine has beaten it.
+
+Operating lineup that came out of this: **abliterated** for capability/agentic
+work, **hotdogs** for offensive/DAST generation, **Qwen3-Next** held in reserve
+for when speed matters more than the 6.5 points.

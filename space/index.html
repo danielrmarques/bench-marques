@@ -127,59 +127,6 @@
 <div class="tip" id="tip"></div>
 
 <script>
-// The dataset is the source of truth for results; this page is a window onto
-// it. The code repository holds the harness and the notes, and deliberately
-// does not carry a second copy of these numbers.
-const DS = "danielrmarques/bench-marques";
-const RAW = `https://huggingface.co/datasets/${DS}/resolve/main/`;
-const COLORS = ["var(--series-1)","var(--series-2)","var(--series-3)"];
-const NAMES = {
-  "qwen3.8-27b-q4": "Qwen3.8-27B Q4 (dense)",
-  "qwen3.8-flash-next": "Flash-Next IQ4_XS",
-  "ornith-1.5-35b": "Ornith-1.5-35B (MoE 3B)",
-};
-const ORDER = ["qwen3.8-27b-q4","qwen3.8-flash-next","ornith-1.5-35b"];
-const tip = document.getElementById("tip");
-const fmt = n => n >= 1000 ? (n/1000).toFixed(n >= 100000 ? 0 : 1) + "k" : String(n);
-
-async function main() {
-  let idx, runs;
-  try {
-    idx = await (await fetch(RAW + "index.json", {cache: "no-store"})).json();
-    runs = {};
-    for (const r of idx.runs) {
-      const d = await (await fetch(RAW + "runs/" + r.run, {cache: "no-store"})).json();
-      runs[r.model] = {meta: r, data: d};
-      if (r.sweep) runs[r.model].sweep =
-        await (await fetch(RAW + "runs/" + r.sweep, {cache: "no-store"})).json();
-    }
-  } catch (e) {
-    document.getElementById("app").innerHTML =
-      `<section><div class="err"><b>Could not load results.</b><br><br>
-       The viewer reads them live from the dataset at
-       <code>${DS}</code>. If it has not been published yet, this is
-       expected — nothing is cached or duplicated in this page on purpose,
-       so it shows the dataset or it shows nothing.
-       <br><br><small>${e}</small></div></section>`;
-    return;
-  }
-  const models = ORDER.filter(m => runs[m]);
-  const build = (runs[models[0]].data.server || {}).build_info || "?";
-  document.getElementById("meta").innerHTML =
-    `<div><b>build</b> ${build}</div><div><b>backend</b> Vulkan</div>
-     <div><b>measured</b> ${idx.runs[0].date}</div>
-     <div><b>models</b> ${models.length}</div>`;
-
-  const app = document.getElementById("app");
-  app.innerHTML = "";
-  app.appendChild(decodeSection(runs, models));
-  app.appendChild(prefillSection(runs, models));
-  app.appendChild(summarySection(runs, models));
-  app.appendChild(capabilitySection(runs, models));
-  const sw = sweepSection(runs);
-  if (sw) app.appendChild(sw);
-}
-
 function el(html) { const t = document.createElement("template");
   t.innerHTML = html.trim(); return t.content.firstElementChild; }
 
@@ -189,7 +136,6 @@ function legend(models) {
   ).join("") + `</div>`;
 }
 
-/* ---- line chart on a log-x scale; context spans three orders of magnitude ---- */
 function lineChart(series, opts) {
   const W = 1000, H = 380, ML = 60, MR = 128, MT = 18, MB = 48;
   const pw = W - ML - MR, ph = H - MT - MB;
@@ -273,186 +219,159 @@ function table(headers, rows) {
     rows.map(r => `<tr>` + r.map(c => `<td>${c}</td>`).join("") + `</tr>`).join("") +
     `</tbody></table></details>`;
 }
+// The dataset is the source of truth; this page is a window onto it.
+const DS = "danielrmarques/bench-marques";
+const RAW = `https://huggingface.co/datasets/${DS}/resolve/main/`;
+// 8-slot categorical palette (validated for line pairlists in both modes)
+const PALETTE = ["#2a78d6","#eb6834","#1baf7a","#eda100","#e87ba4","#008300","#4a3aa7","#e34948"];
+const NAMES = {
+  "qwen3.8-27b-q4":"Qwen3.8-27B Q4","qwen3.8-27b-abliterated":"Qwen3.8-27B abliterated",
+  "qwen3.8-flash-next":"Flash-Next IQ4_XS","qwen3.8-9b-distill":"Qwen3.8-9B distill",
+  "ornith-1.5-35b":"Ornith-1.5-35B","ornith-1.5-35b-huihui":"Ornith abliterated",
+  "ornith-1.5-35b-abliterated":"Ornith abliterated (MLX)","tiel-coder":"Tiel-Coder-35B",
+  "tiel-coder-mtp":"Tiel-Coder-35B","nemotron-3.5-lightning":"Nemotron-3.5 Lightning (1M ctx)",
+};
+// display order + which get a colour (max 8 on a chart; rest fold to gray)
+const ORDER = ["ornith-1.5-35b","nemotron-3.5-lightning","qwen3.8-27b-q4",
+  "qwen3.8-27b-abliterated","ornith-1.5-35b-huihui","tiel-coder","qwen3.8-9b-distill",
+  "qwen3.8-flash-next"];
+const nm = m => NAMES[m] || m;
+const tip = document.getElementById("tip");
+const fmt = n => n >= 1000 ? (n/1000).toFixed(n >= 100000 ? 0 : 1) + "k" : String(n);
+const COLORS = PALETTE;  // legend()/lineChart() expect a COLORS array
 
-function decodeSection(runs, models) {
-  const series = models.map(m => ({
-    short: (NAMES[m]||m).split(" ")[0],
-    points: (runs[m].data.scenarios.decode_vs_ctx?.points || [])
-      .filter(p => p.decode_tok_s).map(p => ({x: p.prompt_tokens, y: p.decode_tok_s})),
-  })).filter(s => s.points.length);
-  const c = lineChart(series, {id: "decode", aria: "Decode speed against context size",
-    xtitle: "context (prompt tokens, log scale)", ytitle: "decode tok/s"});
-  const rows = [];
-  models.forEach(m => (runs[m].data.scenarios.decode_vs_ctx?.points || [])
-    .filter(p => p.decode_tok_s).forEach(p => rows.push(
-      [NAMES[m]||m, p.prompt_tokens.toLocaleString(), p.decode_tok_s.toFixed(2),
-       (p.relative*100).toFixed(0)+"%"])));
-  const s = el(`<section>
-    <h2>Decode speed as context fills</h2>
-    <p class="lede">The axis that decides a model for agent work, which lives at
-    29–34k tokens. Absolute speed at a short prompt says little: what matters is
-    what survives once the window is full.</p>
-    ${legend(models)}<div class="chart">${c.svg}</div>
-    <p class="note"><b>Flash-Next collapses; the other two hold.</b> At 30k the
-    dense model keeps 95% of its own base rate and Ornith 91%, while Flash-Next
-    is at 47%. Measured on the same build, in the same session, so the loss is
-    the model rather than the backend — which is also what settled the question
-    of switching to ROCm: decode does not fall off, so the switch would gain
-    nothing and cost the whole calibration.</p>
-    ${table(["model","context","decode tok/s","% of own base"], rows)}
+let DATA = null;   // flat measurements
+let CAP = null;    // capability summary
+
+async function main() {
+  try {
+    const txt = await (await fetch(RAW + "measurements.jsonl", {cache:"no-store"})).text();
+    DATA = txt.trim().split("\n").map(l => JSON.parse(l));
+    try { CAP = await (await fetch(RAW + "capability-summary.json", {cache:"no-store"})).json(); }
+    catch(e){ CAP = null; }
+  } catch (e) {
+    document.getElementById("app").innerHTML =
+      `<section><div class="err"><b>Could not load results.</b><br><br>
+       Read live from the dataset at <code>${DS}</code>. Nothing is cached here;
+       it shows the dataset or it shows nothing.<br><br><small>${e}</small></div></section>`;
+    return;
+  }
+  const models = [...new Set(DATA.map(r=>r.model))];
+  const dates = [...new Set(DATA.map(r=>r.date))].sort();
+  document.getElementById("meta").innerHTML =
+    `<div><b>build</b> b10665 · Vulkan</div><div><b>models</b> ${models.length}</div>
+     <div><b>measurements</b> ${DATA.length}</div>
+     <div><b>dates</b> ${dates[0]} – ${dates[dates.length-1]}</div>`;
+  const app = document.getElementById("app"); app.innerHTML="";
+  app.appendChild(introSection());
+  app.appendChild(decodeCtxSection());
+  app.appendChild(prefillCtxSection());
+  app.appendChild(capabilitySection());
+  app.appendChild(baseSpeedSection());
+}
+
+// pick models that have data for a scenario, in display order, capped to 8 colours
+function seriesFor(scenario, metric) {
+  const byModel = {};
+  DATA.filter(r=>r.scenario===scenario && r.metric===metric && r.context_tokens!=null)
+    .forEach(r=>{ (byModel[r.model]=byModel[r.model]||[]).push({x:r.context_tokens,y:r.value}); });
+  const models = ORDER.filter(m=>byModel[m]).concat(
+    Object.keys(byModel).filter(m=>!ORDER.includes(m)));
+  return models.slice(0,8).map(m=>({model:m,short:nm(m),
+    points:byModel[m].sort((a,b)=>a.x-b.x)}));
+}
+
+function introSection(){
+  return el(`<section>
+    <h2>What this is</h2>
+    <p class="lede">Local LLM inference measured on one AMD Ryzen AI MAX+ 395
+    (Radeon 8060S, 128&nbsp;GB unified LPDDR5X), llama.cpp on Vulkan, every run on
+    AC power with zero standby cycles. The charts read live from the dataset, so
+    they show every model measured — not a fixed few.</p>
+    <p class="note"><b>The headline:</b> Ornith-1.5-35B is the working model —
+    fast (≈63 tok/s) and it holds decode under context. Nemotron makes 1M of
+    context <em>fit</em> on this machine (hybrid SSM+attention), with the best
+    long-context decode measured, but reads facts worst — context is not
+    capability. Flash-Next was rejected: it collapses under context.</p>
   </section>`);
-  setTimeout(() => attachHover("decode", c, series), 0);
+}
+
+function decodeCtxSection(){
+  const series = seriesFor("decode_vs_ctx","decode_tok_s").filter(s=>s.points.length>1);
+  const c = lineChart(series,{id:"decode",aria:"Decode speed vs context",
+    xtitle:"context (prompt tokens, log scale)",ytitle:"decode tok/s"});
+  const rows=[];
+  DATA.filter(r=>r.scenario==="decode_vs_ctx"&&r.metric==="decode_tok_s"&&r.context_tokens!=null)
+    .sort((a,b)=>a.context_tokens-b.context_tokens)
+    .forEach(r=>rows.push([nm(r.model),r.context_tokens.toLocaleString(),r.value.toFixed(2)]));
+  const s=el(`<section><h2>Decode speed as context fills</h2>
+    <p class="lede">The axis that decides a model for agent work. Nemotron's
+    hybrid layers hold decode at 256k where attention-only models fall off, and
+    Flash-Next collapses early.</p>
+    ${legend(series.map(x=>x.model))}<div class="chart">${c.svg}</div>
+    ${table(["model","context","decode tok/s"],rows)}</section>`);
+  setTimeout(()=>attachHover("decode",c,series),0);
   return s;
 }
 
-function prefillSection(runs, models) {
-  const series = models.map(m => ({
-    short: (NAMES[m]||m).split(" ")[0],
-    points: (runs[m].data.scenarios.prefill_vs_ctx?.points || [])
-      .filter(p => p.prefill_tok_s).map(p => ({x: p.prompt_tokens, y: p.prefill_tok_s})),
-  })).filter(s => s.points.length);
-  const c = lineChart(series, {id: "prefill", aria: "Prefill throughput against prompt size",
-    xtitle: "prompt size (tokens, log scale)", ytitle: "prefill tok/s"});
-  const rows = [];
-  models.forEach(m => (runs[m].data.scenarios.prefill_vs_ctx?.points || [])
-    .filter(p => p.prefill_tok_s).forEach(p => rows.push(
-      [NAMES[m]||m, p.prompt_tokens.toLocaleString(), p.prefill_tok_s.toFixed(1),
-       p.prefill_s.toFixed(1)+" s"])));
-  const s = el(`<section>
-    <h2>Prefill throughput</h2>
-    <p class="lede">Prefill is compute-bound and decode is memory-bandwidth-bound,
-    so a model can win one and lose the other. Kept on its own axis for that
-    reason — never plotted against decode on a shared scale.</p>
-    ${legend(models)}<div class="chart">${c.svg}</div>
-    <p class="note"><b>This is where the first turn is paid.</b> Ornith ingests
-    roughly 4.6× faster than the dense model at 18k, which shows up as a
-    7k-token first turn costing 9.4&nbsp;s instead of about 45&nbsp;s. At very
-    long context prefill degrades too: a 250k first turn on Ornith takes twenty
-    minutes before the first token appears.</p>
-    ${table(["model","prompt tokens","prefill tok/s","seconds"], rows)}
-  </section>`);
-  setTimeout(() => attachHover("prefill", c, series), 0);
+function prefillCtxSection(){
+  const series = seriesFor("prefill_vs_ctx","prefill_tok_s").filter(s=>s.points.length>1);
+  const c = lineChart(series,{id:"prefill",aria:"Prefill vs context",
+    xtitle:"prompt size (tokens, log scale)",ytitle:"prefill tok/s"});
+  const s=el(`<section><h2>Prefill throughput</h2>
+    <p class="lede">Compute-bound, and the real ceiling at long context. This is
+    the first-turn cost: Nemotron's 512k first turn is 45 minutes even though its
+    decode there is fine.</p>
+    ${legend(series.map(x=>x.model))}<div class="chart">${c.svg}</div></section>`);
+  setTimeout(()=>attachHover("prefill",c,series),0);
   return s;
 }
 
-function summarySection(runs, models) {
-  const rows = models.map(m => {
-    const sc = runs[m].data.scenarios;
-    const dv = sc.decode_vs_ctx?.points || [];
-    const at30 = dv.find(p => p.prompt_tokens > 15000 && p.prompt_tokens < 40000);
-    return [NAMES[m]||m,
-      (sc.decode_base?.median_tok_s ?? "—"),
-      at30 ? at30.decode_tok_s.toFixed(1) : "—",
-      (sc.prefill_vs_ctx?.peak_tok_s ?? "—"),
-      (sc.request_toll?.fixed_toll_s ?? "—") + " s",
-      (sc["capability:en"]?.objective_pct ?? "—") + "%",
-      (sc["capability:pt-BR"]?.objective_pct ?? "—") + "%"];
+function capabilitySection(){
+  if(!CAP||!CAP.models) return el(`<section><h2>Capability</h2>
+    <p class="lede">Summary not published.</p></section>`);
+  const items=CAP.models.filter(m=>m.capability_en_mean!=null)
+    .sort((a,b)=>b.capability_en_mean-a.capability_en_mean);
+  const W=1000,H=60+items.length*40,ML=210,MR=90,MT=10,pw=W-ML-MR;
+  const x=v=>ML+(v/100)*pw;
+  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Objective capability by model">`;
+  [0,25,50,75,100].forEach(v=>{svg+=`<line class="grid-line" x1="${x(v)}" x2="${x(v)}" y1="${MT}" y2="${MT+items.length*40}"/>
+    <text class="tick" x="${x(v)}" y="${MT+items.length*40+16}" text-anchor="middle">${v}%</text>`;});
+  items.forEach((m,i)=>{
+    const yy=MT+i*40, col=PALETTE[ORDER.indexOf(m.model)>=0?ORDER.indexOf(m.model)%8:i%8];
+    const lo=m.spread?m.spread[0]:m.capability_en_mean, hi=m.spread?m.spread[1]:m.capability_en_mean;
+    svg+=`<text class="tick" x="${ML-12}" y="${yy+22}" text-anchor="end" style="font-size:12px">${nm(m.model)}</text>
+      <line x1="${x(lo)}" x2="${x(hi)}" y1="${yy+15}" y2="${yy+15}" stroke="${col}" stroke-width="2" opacity="0.35"/>
+      <rect x="${ML}" y="${yy+8}" width="${x(m.capability_en_mean)-ML}" height="15" rx="3" fill="${col}"/>
+      <text class="dlabel" x="${x(m.capability_en_mean)+8}" y="${yy+20}" fill="var(--text-secondary)">${m.capability_en_mean}%</text>`;
   });
-  return el(`<section>
-    <h2>At a glance</h2>
-    <p class="lede">One row per model, all from the same session and build.
-    Numbers from different sessions are never compared here.</p>
-    <table><thead><tr>
-      <th>model</th><th>decode</th><th>decode @30k</th><th>prefill peak</th>
-      <th>fixed toll</th><th>capability en</th><th>pt-BR</th>
-    </tr></thead><tbody>` +
-    rows.map(r => `<tr>` + r.map(c => `<td>${c}</td>`).join("") + `</tr>`).join("") +
-    `</tbody></table>
-    <p class="note"><b>The fixed toll is the number most benchmarks omit.</b>
-    It is the cost paid per request before a single token is generated, and no
-    flag removes it. It is why a drafter worth 1.95× on a steady-state decode is
-    worth only about 1.11× on a 100-token answer — and loses outright below
-    roughly 57 tokens, which is the common case in an agent loop.</p>
-  </section>`);
+  svg+=`</svg>`;
+  return el(`<section><h2>Objective capability — a floor, not a ranking</h2>
+    <p class="lede">Five scenarios; three scored by concept-presence anchors, one
+    by <em>running</em> the generated code, one unscored. The faint bar is the
+    spread across three prompt variants — a wide spread means unstable quality.</p>
+    <div class="chart">${svg}</div>
+    <p class="note"><b>Read the spread, not just the height.</b> Nemotron's mean
+    (86%) sits on a 15-point spread — four times any other model's — so its
+    quality swings on irrelevant prompt details. The anchors detect whether a
+    concept appeared, never whether the reasoning is sound: use them to rule
+    models out, never to rank the ones that pass. Raw answers stay private.</p>
+    ${table(["model","capability (mean)","spread"],
+      items.map(m=>[nm(m.model),m.capability_en_mean+"%",
+        m.spread?`${m.spread[0]}–${m.spread[1]}`:"—"]))}</section>`);
 }
 
-function capabilitySection(runs, models) {
-  const W = 1000, H = 300, ML = 60, MR = 24, MT = 16, MB = 62;
-  const pw = W - ML - MR, ph = H - MT - MB;
-  const groups = models.filter(m => runs[m].data.scenarios["capability:en"]);
-  const gw = pw / groups.length, bw = Math.min(64, gw/3.2);
-  const y = v => MT + ph - (v/100) * ph;
-  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Objective capability by language">`;
-  [0,25,50,75,100].forEach(v => { svg +=
-    `<line class="grid-line" x1="${ML}" x2="${ML+pw}" y1="${y(v)}" y2="${y(v)}"/>
-     <text class="tick" x="${ML-10}" y="${y(v)+4}" text-anchor="end">${v}%</text>`; });
-  groups.forEach((m, i) => {
-    const sc = runs[m].data.scenarios;
-    const en = sc["capability:en"].objective_pct, pt = sc["capability:pt-BR"]?.objective_pct;
-    const cx = ML + gw*i + gw/2;
-    // 2px surface gap between adjacent bars, never a border
-    [[en,"en",cx - bw - 1],[pt,"pt-BR",cx + 1]].forEach(([v,lab,x]) => {
-      if (v == null) return;
-      const op = lab === "en" ? 1 : 0.55;
-      svg += `<rect x="${x}" y="${y(v)}" width="${bw}" height="${MT+ph-y(v)}"
-               rx="4" fill="${COLORS[i]}" opacity="${op}"/>
-              <text class="dlabel" x="${x+bw/2}" y="${y(v)-7}" text-anchor="middle"
-               fill="var(--text-secondary)">${v}%</text>
-              <text class="tick" x="${x+bw/2}" y="${MT+ph+16}" text-anchor="middle">${lab}</text>`;
-    });
-    svg += `<text class="tick" x="${cx}" y="${MT+ph+36}" text-anchor="middle"
-             style="font-size:12px">${(NAMES[m]||m).split(" ")[0]}</text>`;
-  });
-  svg += `</svg>`;
-  const rows = groups.map(m => {
-    const sc = runs[m].data.scenarios;
-    return [NAMES[m]||m, (sc["capability:en"].objective_pct)+"%",
-            (sc["capability:pt-BR"]?.objective_pct ?? "—")+"%"];
-  });
-  return el(`<section>
-    <h2>Objective capability, and what it cannot tell you</h2>
-    <p class="lede">Five scenarios: one verified by <em>running</em> the generated
-    code against a specification, three by anchors that detect whether the
-    required concept appeared, one left unscored because a multi-file plan cannot
-    be checked by term presence.</p>
-    <div class="chart">${svg}</div>
-    <p class="note"><b>Read this as a floor, not a ranking.</b> A model scored
-    7/7 on a task while contradicting its own arithmetic two sections later —
-    every required concept was present in an answer that argued against itself.
-    Use these numbers to rule out models that never reach the concepts; never to
-    order the ones that do. <b>Scores are also not language-invariant:</b> all
-    three models score lower in Portuguese, and in one verified case the same
-    model identified a concurrency race in English and gave a crash-based
-    explanation in Portuguese for the identical question.</p>
-    ${table(["model","English","pt-BR"], rows)}
-  </section>`);
-}
-
-function sweepSection(runs) {
-  const s = runs["qwen3.8-27b-q4"]?.sweep;
-  if (!s) return null;
-  const items = s.results.filter(r => r.decode_tok_s)
-    .sort((a,b) => b.decode_tok_s - a.decode_tok_s);
-  const W = 1000, H = 60 + items.length*38, ML = 210, MR = 74, MT = 10;
-  const pw = W - ML - MR;
-  const max = Math.max(...items.map(i => i.decode_tok_s)) * 1.05;
-  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Drafter sweep on the dense model">`;
-  items.forEach((r, i) => {
-    const yy = MT + i*38, w = (r.decode_tok_s/max)*pw;
-    const hi = r.is_baseline;
-    svg += `<text class="tick" x="${ML-12}" y="${yy+21}" text-anchor="end"
-             style="font-size:12px${hi?';font-weight:600':''}">${r.id}</text>
-            <rect x="${ML}" y="${yy+6}" width="${w}" height="22" rx="4"
-             fill="${hi ? "var(--series-1)" : "var(--text-muted)"}" opacity="${hi?1:.42}"/>
-            <text class="dlabel" x="${ML+w+9}" y="${yy+21}"
-             fill="var(--text-secondary)">${r.decode_tok_s.toFixed(2)}</text>`;
-  });
-  svg += `</svg>`;
-  return el(`<section>
-    <h2>One variable at a time: the drafter</h2>
-    <p class="lede">The calibrated configuration was measured on an older
-    llama.cpp build, then re-challenged on the current one. Highlighted bar is
-    the incumbent setting.</p>
-    <div class="chart">${svg}</div>
-    <p class="note"><b>It held, and its margin grew</b> from 4% to 12.7% over the
-    runner-up. Two knobs that had never been tested are now settled:
-    <code>--spec-draft-p-min 0.6</code> costs 15%, because filtering drafts by
-    confidence loses more acceptance than it saves in verification, and
-    <code>--spec-draft-n-min 2</code> is indifferent. Speculative decoding is
-    worth 1.95× here — against no drafter at all.</p>
-    ${table(["variant","decode tok/s","vs baseline"],
-      items.map(r => [r.id, r.decode_tok_s.toFixed(2), r.vs_baseline ?? "—"]))}
-  </section>`);
+function baseSpeedSection(){
+  const b={}; DATA.filter(r=>r.scenario==="decode_base"&&r.metric==="decode_tok_s")
+    .forEach(r=>b[r.model]=r.value);
+  // derive base from the smallest-context decode_vs_ctx point when decode_base absent
+  seriesFor("decode_vs_ctx","decode_tok_s").forEach(s=>{ if(b[s.model]==null&&s.points.length) b[s.model]=s.points[0].y; });
+  const rows=ORDER.filter(m=>b[m]!=null).map(m=>[nm(m),b[m].toFixed(1)]);
+  return el(`<section><h2>Base decode speed</h2>
+    <p class="lede">Short prompt, nothing else running. Three billion active
+    parameters set the ceiling on this machine (~205 GB/s of bandwidth), so the
+    MoE models cluster near 63 tok/s and the dense 27B sits at ~22.</p>
+    ${table(["model","decode tok/s"],rows)}</section>`);
 }
 
 main();
