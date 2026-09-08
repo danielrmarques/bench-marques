@@ -637,3 +637,28 @@ zero spread. Nothing that fits and runs well on this machine has beaten it.
 Operating lineup that came out of this: **abliterated** for capability/agentic
 work, **hotdogs** for offensive/DAST generation, **Qwen3-Next** held in reserve
 for when speed matters more than the 6.5 points.
+
+### K2-Horizon-MoVA-36B-A4B: 91.4%, promising but fork-gated
+
+MBZUAI-IFM's K2 Horizon (36B total, 4B active, novel Mixture-of-Values
+attention), a fully-open release. Q4_K_M, capability on the same `nonce_sweep`,
+measured on a **CPU build** because the `k2-horizon` arch is **not in mainline
+llama.cpp** — it requires the MBZUAI-IFM fork (`github.com/MBZUAI-IFM/llama.cpp`,
+branch `model/K2Horizon`; mainline PR in progress). The fork builds cleanly
+(standard cmake); the model runs only there for now.
+
+    mean 91.4%   (spread 85.1–96.4, amplitude 11.3)
+
+At **4B active** it beats Qwen3-Next-80B (89.9%) and contradicts an independent
+"results are rough" review — on this battery it did well. It does not reach the
+abliterated 27B (96.4%) and is less stable (task 05 swings 57–86; tasks 01/02
+perfect across nonces). The most promising new-architecture model measured so
+far — but not adoptable until the arch lands in mainline. Revisit then to
+measure it on the GPU for real use, not a slow CPU build.
+
+Ops note from the build: the WSL ~62 GB memory cap plus writing/reading a 21 GB
+model over drvfs (`/mnt/c`) OOM-kills repeatedly. For large models on WSL, serve
+from the native ext4 filesystem and disable `hf_transfer` for the download (its
+parallel in-memory buffers spike). This model was left out of the published
+`capability-summary.json` on purpose: fork-gated and CPU-measured, it is not
+reproducible on the mainline builds the rest of the table uses.
