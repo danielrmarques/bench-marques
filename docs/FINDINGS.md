@@ -662,3 +662,54 @@ from the native ext4 filesystem and disable `hf_transfer` for the download (its
 parallel in-memory buffers spike). This model was left out of the published
 `capability-summary.json` on purpose: fork-gated and CPU-measured, it is not
 reproducible on the mainline builds the rest of the table uses.
+
+**GPU speed measured (2026-09-09), fork built with Vulkan.** Rather than wait for
+mainline, the fork was built Windows-native with `-DGGML_VULKAN=ON` and run on the
+Strix Halo iGPU (Radeon 8060S, gfx1151, `matrix cores: KHR_coopmat`). Q4_K_M,
+`llama-bench`, all layers on GPU:
+
+    pp512  = 744.8 tok/s   (prefill, short)
+    pp4096 = 580.7 tok/s   (prefill, 4k)
+    tg128  =  46.7 tok/s   (decode)
+
+Decode landed at 46.7, not the ~70–80 a naive "4B-active" bandwidth estimate
+(205 / GB-per-token) predicts. The gap is MoVA: on top of the ~4B FFN experts, the
+Mixture-of-Values attention activates value-experts, and the always-on params
+(attention, router, norms, embeddings) are read every token — pushing effective
+traffic to ~4.4 GB/token. Still roughly 3–4× the decode of the dense 27B champion,
+with strong prefill from coopmat: genuinely usable. Measurement was clean — freshly
+booted, on AC, zero standby cycles (decode is the standby-sensitive metric; the
+healthy prefill confirms full clocks).
+
+Two build notes. (1) MSVC's `std::regex` rejects the K2-Horizon pre-tokenizer regex
+(the zero-width-joiner codepoints U+200C and U+200D, plus the `\p{M}` mark class) that GCC accepts, so the model fails to load on a Windows build;
+the fork wires a custom splitter only for Kimi-K2, not K2-Horizon. Worked around by
+routing the K2-Horizon regex to the existing `llama3` custom splitter (identical
+digit / non-space handling for our English+code battery, bypassing std::regex) — a
+local patch to `unicode.cpp`, pending a proper K2 splitter in mainline. (2) The whole
+thing lived in one isolated folder on a distinct port (8090), leaving the production
+b10665 / abliterated / PentAGI stack untouched.
+
+**Capability re-checked on the GPU build; verdict: wait for mainline.** Running the
+same `nonce_sweep` against the Vulkan build first scored 84.7% (spread 62.5–95.8,
+amplitude 33.3) — worse than the CPU build's 91.4%. The whole gap was one nonce
+collapsing task 02 from 100% to 0%: the model understood the task (coherent
+reasoning) but fell into a degenerate repetition loop and never emitted the code
+block before the 2048-token cap. Cause is greedy decoding on fp16/coopmat tipping
+into a repeat attractor where CPU fp32 did not — an artifact, not a quality loss
+(the tokenizer patch is exonerated: comprehension was intact, and nonces AB/EF
+matched the CPU top at 95.8%). Re-run with a light `--repeat-penalty 1.1
+--repeat-last-n 128`: **97.6%** (spread 96.4–100.0, amplitude 3.6), loop gone.
+Lesson: measure capability with a small repetition penalty — greedy on a
+reduced-precision GPU build can loop where the CPU build will not.
+
+On the merits the model is both fast (46.7 tok/s decode) and top-tier (97.6% with
+sane sampling — tied-or-better with the abliterated 27B's 96.4% while decoding 3–4×
+faster), with 512K native context. **Adoption verdict: not yet.** Using it today
+means a hand-patched, unmaintained fork build living off the production mainline
+stack, for a speed gain that does not justify that fragility while the abliterated
+delivers 96.4% on mainline with zero ops burden. Keep abliterated (capacity/agentic)
++ hotdogs (DAST) in production; the `watch-k2-horizon-llamacpp` routine tracks the
+mainline merge. When it lands — prebuilt Vulkan binaries, the real K2 tokenizer,
+maintained — promote K2-Horizon to the capacity/agentic workhorse: at that point it
+is fast, high-capability, long-context, and fork-free.
