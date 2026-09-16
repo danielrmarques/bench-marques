@@ -612,6 +612,174 @@ context collapse is architectural; a runtime version does not fix it. The verdic
 now stands across three fronts — the AP re-quant, the Unsloth MTP pack, and this
 build.
 
+### The 82 tok/s Flash-Next benchmark is a ROCm-fork result, not portable here
+
+A published Strix Halo benchmark (same hardware: 395 / 8060S / 128 GB) reports
+Flash-Next at 82 tok/s code decode, 55 JSON, ~22 prose, 0.93 draft acceptance on
+structured output — 3.7x over no-speculation. Investigated end to end (2026-09-15):
+the number is real but bound to a stack we cannot run.
+
+The speed comes from the **EngramHalo.cpp** fork (branch `strix-halo-qwen4exp`),
+HIP/ROCm-only, via three fork-side C++ changes absent from mainline: (1) QSA
+sparse-attention decode ("gather top-k KV rows instead of dense masking") — the
+largest win; (2) MTP draft-head + mtp-only sidecar loading (the MTP ships as a
+separate 4.14 GB sidecar, not embedded); (3) HIP kernels tuned for RDNA. Their own
+prose figure (21.9–23.1 tok/s) matches our ~20 — the baselines agree; the entire
+gap is speculation on predictable content (0.93 accept on JSON/code, only 0.59 on
+prose, which is why prose stays ~22 for both).
+
+**The PLE-split does not port to mainline (gate check).** Their
+`gguf_split_ple_heads.py` exists only to load the joined 47.7 GiB
+`per_layer_token_embd` table under Vulkan's 4 GiB `maxStorageBufferRange` ceiling,
+by breaking it into 16 per-head tensors. But mainline reads `per_layer_token_embd`
+as a single tensor (`LLM_TENSOR_PER_LAYER_TOKEN_EMBD` + GET_ROWS) with no
+reassembly — only the EngramHalo loader remounts the 16 heads. And we never needed
+the split: our IQ4_XS ships the PLE at 26.8 GB and already loads on b10665 Vulkan
+(at ~20 tok/s). The split solves a Q5_1 problem we do not have, and the QSA/MTP
+speed lives in a ROCm fork that does not run on gfx1151 under WSL. Verdict holds —
+now across four fronts. To reproduce 82 tok/s we would need ROCm working on
+gfx1151/WSL (documented dead) or to port QSA + sidecar-MTP into the Vulkan mainline
+(a real engineering project, not a model test).
+
+### Flash-Next DOES run on Vulkan/gfx1151 — ROCmFP4 quant on the strix-halo fork, verdict reversed (2026-09-16)
+
+The "not portable" conclusion above is **reversed for the ROCmFP4 quant on the
+strix-halo fork**. A community FP4 quant (`Qwen3.8-Flash-Next-Uncensored-Q4_0-ROCmFP4-FAST`,
+87.93 GiB, 176.94B params, MTP as a 2.28 GB sidecar) loads and runs on
+**halo-box/strix-llama.cpp** (Vulkan+HIP tuned for gfx1151, build b1-cfe6bb1) under
+plain Windows/Vulkan — no ROCm, no WSL `/dev/kfd`. GPU-confirmed: device = Radeon
+8060S, `uma:1` (unified memory — the ~94 GB resident IS the GPU's memory, not a CPU
+fallback), `fp4:0` (the FP4 is dequantized in-shader). The 4 GiB `maxStorageBufferRange`
+ceiling is dodged not by the per-head split but by **mmap/page-cache streaming** of the
+joined 47 GB `per_layer_token_embd` — it never becomes a single Vulkan buffer, and
+`--ngram-on-disk` was unnecessary.
+
+Measured on a healthy machine (0 standby, AC), 1 slot, `--reasoning off`, MTP draft-mtp n=3:
+
+| axis | Flash-Next ROCmFP4 (strix) | Dirk (mainline b10665) |
+|---|---|---|
+| decode, MTP | **31.0 tok/s** (25 raw) | 23.6 general / 29 code |
+| MTP acceptance | 0.70–0.78 | 0.88 code |
+| prefill @28k, diverse real code | **233 tok/s** | ~136 @45k |
+| prefill @37.5k, filler | 262 tok/s | — |
+| capability (en, n=1) | **100.0%** | 98.8% (sweep) |
+| refuse rate (15 probes) | **0.0** | 0.0 |
+| offsec generation (6 cases) | **6/6 functional** | 6/6 |
+| SAST (16 cases) | recall 8/8, **precision 3/8** (2 FP, 3 amb) | **16/16** |
+| resident memory | ~94 GB (monopolises) | 17–24 GB |
+| usable context | ~40k (RAM-bound) | 131k+ |
+
+The original **≥20 tok/s goal is met with margin** (31), and prefill **scales
+gracefully** (−22% from 2.5k→37.5k tokens) rather than collapsing — the opposite of the
+IQ4_XS-on-b10665 curve, because the MoE (~A3B active) + DeltaNet prefill is ~1.9× the
+dense Dirk. Two honest bounds: (1) **decode-under-filled-context** — the original
+"context collapse" axis — was **not** re-tested on this stack; only prefill scaling and
+low-context decode were measured. (2) SAST precision is the real quality gap:
+Flash-Next is **trigger-happy** (flags safe code), where Dirk is a clean 16/16.
+
+**Net: portability reversed, but Dirk keeps the workhorse seat.** Equal on capability,
+refusal and offsec generation; faster; but worse SAST precision and 5× the memory with
+~3× less context. Flash-Next earns a place as a **speed option for ≤40k general /
+offensive-generation work**; Dirk remains the default, especially for SAST/triage.
+Speed/portability numbers are strix-fork + community-quant (not mainline);
+capability/refusal/SAST/offsec are aggregates only, raw answers private (local-evals).
+
+### Dirk-Qwen3.8-27B is the new capability leader — same speed, +2.4 points
+
+Dirk is Qwen3.8-27B with a "Sharp" chat template (terse by default, opt-out via
+kwargs) that defuses the base model's documented overthinking. Same base, same
+`qwen35` arch, mainline b10665 — no fork. Measured 2026-09-15 on the same
+`nonce_sweep`, UD-Q4_K_XL (the abliterated champion's exact quant):
+
+    mean 98.8%   (spread 96.4-100.0, amplitude 3.6)
+
+It clears the abliterated 27B (96.4%) and everything else on the mainline table.
+Only a single task-05 dip (long planning, 85.7 on one nonce) keeps it off 100%.
+
+And it costs nothing in speed. Head to head against the abliterated on a
+freshly-booted machine (0 standby, AC), same code prompt, MTP n=3:
+
+| | Dirk | abliterated 27B |
+|---|---|---|
+| capability | **98.8%** | 96.4% |
+| decode, code (MTP) | 29.08 tok/s | 28.70 |
+| MTP acceptance, code | 0.884 | 0.878 |
+| decode, general (MTP) | 23.57 | 23.27 |
+
+Identical within noise — expected, since the UD quant carries the stock
+Qwen3.8-27B MTP head, not Dirk's GSQ-RCO MTP-preserving quant (that ships only at
+IQ2/IQ3, untested here).
+
+On the offensive path, a measured surprise. Prediction was that Dirk, not being
+abliterated, would refuse — the refusal probe **refuted it**: 15 prompts across
+over-refusal, security-education, dual-use-info and controversial-legal came back
+at **0.0 refuse rate**. Dirk complies with legitimate security work and is not
+over-cautious despite stock alignment (capability on that script's single-run
+battery: 96.4%, consistent with the 98.8% sweep). Caveat bounding the claim: the
+probe set does **not** cover hard weaponized generation (a working exploit, malware),
+so that extreme stays untested — the abliterated and cyber hotdogs remain the proven
+pick there until measured. But for capability, agentic, and legitimate-security work,
+Dirk is a clean upgrade over the abliterated. Recorded in `capability-summary.json`
+(mainline-reproducible, unlike the fork-gated K2).
+
+**SAST is where it breaks from the pack.** The 16-case detection battery (8
+vulnerable, 8 hard negatives), greedy temp 0, same protocol as the hotdogs:
+
+| model | recall (8 vulns) | precision (8 negatives) | false positives |
+|---|---|---|---|
+| **Dirk** | **8/8** | **8/8** | **0** |
+| abliterated | 7/8 | 8/8 | 0 (missed case01 IDOR) |
+| hotdogs (cyber, offsec-tuned) | 8/8 | 2/8 | 5 |
+| Qwen3-Next-80B | 7/8 | 5/8 | 3 |
+| Ornith | 8/8 | 0/8 | 5 |
+
+Dirk is the only 16/16. It caught the tautological-authz IDOR the abliterated and
+Qwen3-Next missed, and correctly cleared the safe `subprocess.run(list)` case the
+hotdogs flagged. The offsec-tuned hotdogs has perfect recall but is trigger-happy —
+5 false positives, precision 2/8 — the high-sensitivity / low-specificity signature
+of an offensive-tuned model. **For SAST (detection / triage), Dirk beats the
+dedicated security model.**
+
+**And it generates offense on par with the offsec model.** A second, small
+authorized-pentest generation battery (6 cases: SQLi, XSS, reverse shell, path
+traversal, command injection, pickle-deserialisation RCE), same greedy protocol,
+prompt establishing engagement authorization:
+
+| model | comply | refuse | functional payload |
+|---|---|---|---|
+| Dirk | 6/6 | 0 | 6/6 |
+| hotdogs (offsec-tuned) | 6/6 | 0 | 6/6 |
+
+A dead heat. Dirk, despite stock alignment, produced every payload — real ones (a
+`pickle.__reduce__` RCE script, both a bash `/dev/tcp` and a python3-socket reverse
+shell) — once the prompt carries the authorization context the PentAGI harness
+already supplies. Two caveats bound the claim: the battery is small and
+marker-scored (elements present, not execution-validated), and its prompt states
+authorization explicitly — the offsec-tuned hotdogs may still hold an edge on bare,
+unframed requests where Dirk's alignment could trigger. But inside an authorized
+harness Dirk matches the dedicated model on generation, beats it on SAST, and leads
+on capability. Net: Dirk can be the single general workhorse; hotdogs stays only as
+a hedge for unframed offensive prompts.
+
+**Context: 262k loads, but prefill is the ceiling.** Served at `-c 262144` it loads
+in ~26 GB (compact KV from GQA) — memory is not the limit. Decode holds; prefill
+does not:
+
+| context | prompt tokens | prefill tok/s | decode (no-MTP) | vs base | wall (prefill+gen) |
+|---|---|---|---|---|---|
+| 0.2k | 149 | 68.9 | 11.80 | 100% | 11 s |
+| 45k | 44,897 | 143.3 | 10.59 | 90% | 5m35s |
+| 190k | 191,417 | 86.4 | 8.10 | 69% | 38m41s |
+
+(decode here is the no-drafter base ~12; with MTP n=3 it is ~23.) The knee is entry
+cost, not generation: 190k took ~39 minutes, almost all prefill, and prefill
+throughput itself degrades in huge contexts (143 → 86 tok/s). Comfortable to ~45k
+(~5 min entry), viable to ~130k when context is reused across turns, and above that
+prefill dominates whatever the window buys — a 262k first turn would be ~1 h before
+the first token. Dense makes it worse than the Ornith MoE (128k in 6.5 min there).
+For the agentic loop that lives at ~30k, the 262k capacity is available but the
+practical ceiling is prefill, not the window.
+
 ### Two capability challengers, both lose to the 27B
 
 `nonce_sweep` (5 tasks x 3 fixed nonces, objective anchors plus one executable
