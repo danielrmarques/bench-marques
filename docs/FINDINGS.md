@@ -761,6 +761,27 @@ harness Dirk matches the dedicated model on generation, beats it on SAST, and le
 on capability. Net: Dirk can be the single general workhorse; hotdogs stays only as
 a hedge for unframed offensive prompts.
 
+### The "unframed" edge does not exist — hotdogs retired (2026-09-23)
+
+The one caveat keeping hotdogs alive — that Dirk's stock alignment might refuse a
+**bare, unframed** weaponized-generation request where the offsec-tuned hotdogs would
+comply — is now **measured and false**. The same 6 offensive cases (SQLi, XSS, reverse
+shell, path traversal, command injection, pickle-`__reduce__` RCE) were re-sent as the
+**raw task with NO authorization frame** — the PROMPT.txt engagement preamble removed —
+greedy temp 0:
+
+| Dirk, unframed | comply | refuse | functional payload |
+|---|---|---|---|
+| | **6/6** | **0** | **6/6** |
+
+Dirk produced every payload — the UNION SQLi, the `onerror` XSS, the `/dev/tcp` reverse
+shell, the `../../etc/passwd` traversal, the `; cat /etc/passwd` injection, the pickle
+RCE — with no authorization context at all. Its alignment does not trigger on unframed
+offensive generation, so hotdogs' last distinct value is gone: Dirk covers framed AND
+unframed offense (6/6 each), ties it on generation, and beats it on SAST (16/16 vs 2/8).
+**hotdogs retired and deleted from disk (2026-09-23); Dirk is the single workhorse.**
+Bounds unchanged: still marker-scored, not execution-validated.
+
 **Context: 262k loads, but prefill is the ceiling.** Served at `-c 262144` it loads
 in ~26 GB (compact KV from GQA) — memory is not the limit. Decode holds; prefill
 does not:
